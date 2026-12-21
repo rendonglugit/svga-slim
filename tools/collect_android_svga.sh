@@ -170,9 +170,12 @@ case "$MODE" in
     echo "Listening to adb logcat... Browse your app to trigger SVGA animations."
     echo "Press Ctrl+C when finished to extract & download all .svga URLs."
     "${ADB[@]}" logcat -c || true
-    set +e
-    "${ADB[@]}" logcat > "$TMP_LOG"
-    set -e
+    LOGCAT_PID=""
+    trap 'if [[ -n "$LOGCAT_PID" ]]; then kill "$LOGCAT_PID" 2>/dev/null || true; fi' INT
+    "${ADB[@]}" logcat > "$TMP_LOG" &
+    LOGCAT_PID=$!
+    wait "$LOGCAT_PID" 2>/dev/null || true
+    trap - INT
     echo ""
     extract_and_download "$TMP_LOG"
     ;;
@@ -182,20 +185,17 @@ case "$MODE" in
       echo "Error: --pkg <package_name> is required" >&2
       exit 1
     fi
-    echo "Scanning app cache for $PKG via adb run-as..."
-    REMOTE_FILES=$("${ADB[@]}" shell "run-as $PKG find cache files -type f 2>/dev/null" | tr -d '\r' || true)
-    if [[ -z "$REMOTE_FILES" ]]; then
-      echo "No accessible files found (ensure the app is debuggable and has cached files)." >&2
-      exit 1
-    fi
+    echo "Scanning internal & external cache for $PKG..."
     PULLED=0
+
+    # 1. Internal cache/files via run-as (debuggable apps)
+    REMOTE_FILES=$("${ADB[@]}" shell "run-as $PKG find cache files -type f 2>/dev/null" | tr -d '\r' || true)
     while IFS= read -r rpath; do
       [[ -z "$rpath" ]] && continue
       local_name=$(basename "$rpath")
-      # Pull explicit .svga files, or check magic bytes for SVGA 2.0 zlib header (78 9c / 78 da)
       if [[ "$local_name" == *.svga ]]; then
         "${ADB[@]}" exec-out "run-as $PKG cat '$rpath'" > "$OUT_DIR/$local_name"
-        echo "  [PULLED] $local_name"
+        echo "  [PULLED internal] $local_name"
         PULLED=$((PULLED + 1))
       else
         HDR=$("${ADB[@]}" exec-out "run-as $PKG head -c 2 '$rpath'" | xxd -p 2>/dev/null || true)
@@ -206,6 +206,18 @@ case "$MODE" in
         fi
       fi
     done <<< "$REMOTE_FILES"
+
+    # 2. External cache/files (/sdcard/Android/data/<pkg>/)
+    EXT_FILES=$("${ADB[@]}" shell "find /sdcard/Android/data/$PKG/cache /sdcard/Android/data/$PKG/files -type f -iname '*.svga' 2>/dev/null" | tr -d '\r' || true)
+    while IFS= read -r epath; do
+      [[ -z "$epath" ]] && continue
+      local_name=$(basename "$epath")
+      "${ADB[@]}" pull "$epath" "$OUT_DIR/$local_name" >/dev/null 2>&1 && {
+        echo "  [PULLED external] $local_name"
+        PULLED=$((PULLED + 1))
+      } || true
+    done <<< "$EXT_FILES"
+
     echo "Pulled $PULLED file(s) into $OUT_DIR. Drag '$OUT_DIR' into SVGA Slim!"
     ;;
 esac
