@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221h";
-import { optimizeSvga } from "./optimizer.js?v=20261221h";
-import { DualSvgaPlayer } from "./player.js?v=20261221h";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221i";
+import { optimizeSvga } from "./optimizer.js?v=20261221i";
+import { DualSvgaPlayer } from "./player.js?v=20261221i";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -875,13 +875,7 @@ async function runOptimizeAndCompare() {
     lastOptName = item.name.replace(/\.svga$/i, "") + `_${optReport.fps}fps.svga`;
 
     renderStats();
-    await dualPlayer.load(
-      item.rawBytes,
-      optBytes,
-      item.report.duration,
-      item.movie.images,
-      optMovie.images
-    );
+    await dualPlayer.load(item.rawBytes, optBytes, item.report.duration);
   } catch (err) {
     showToast(`${item.name}: ${err.message}`);
   } finally {

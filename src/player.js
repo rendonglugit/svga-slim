@@ -1,5 +1,3 @@
-import { detectImageMime } from "./codec.js?v=20261221h";
-
 /**
  * Synchronized Dual-Screen SVGA Player (Original vs Optimized)
  * Drives both SVGA.Player instances from a unified master clock so frames stay aligned.
@@ -36,34 +34,7 @@ export class DualSvgaPlayer {
     }
   }
 
-  async _patchWebpImages(videoItem, imagesMap) {
-    if (!videoItem?.images || !imagesMap) return;
-    const tasks = [];
-    for (const [key, bytes] of Object.entries(imagesMap)) {
-      if (!(bytes instanceof Uint8Array)) continue;
-      if (detectImageMime(bytes) !== "image/webp") continue;
-      const blob = new Blob([bytes], { type: "image/webp" });
-      const url = URL.createObjectURL(blob);
-      tasks.push(
-        new Promise((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            URL.revokeObjectURL(url);
-            videoItem.images[key] = img;
-            resolve();
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(url);
-            resolve();
-          };
-          img.src = url;
-        })
-      );
-    }
-    if (tasks.length) await Promise.all(tasks);
-  }
-
-  async _loadInto(selector, bytes, imagesMap = null) {
+  async _loadInto(selector, bytes) {
     const blob = new Blob([bytes], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
 
@@ -77,7 +48,6 @@ export class DualSvgaPlayer {
       const videoItem = await new Promise((resolve, reject) => {
         parser.load(url, resolve, reject);
       });
-      await this._patchWebpImages(videoItem, imagesMap);
       player.setVideoItem(videoItem);
       player.stepToPercentage(0, false);
       return { player, videoItem };
@@ -86,7 +56,7 @@ export class DualSvgaPlayer {
     }
   }
 
-  async load(origBytes, optBytes, durationSec, origImages = null, optImages = null) {
+  async load(origBytes, optBytes, durationSec) {
     const token = ++this._loadToken;
     this.pause();
     this._disposePlayer(this.leftPlayer, this.leftSel);
@@ -97,8 +67,8 @@ export class DualSvgaPlayer {
     this.progress = 0;
 
     const [left, right] = await Promise.all([
-      this._loadInto(this.leftSel, origBytes, origImages),
-      this._loadInto(this.rightSel, optBytes, optImages),
+      this._loadInto(this.leftSel, origBytes),
+      this._loadInto(this.rightSel, optBytes),
     ]);
     if (token !== this._loadToken) {
       try {
