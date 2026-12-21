@@ -496,6 +496,15 @@
       max-height: 100%;
       object-fit: contain;
     }
+    .visually-hidden {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
     .hidden { display: none !important; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
@@ -538,8 +547,8 @@
       </div>
     </header>
 
-    <input id="fileInput" type="file" accept=".svga" multiple class="hidden" />
-    <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
+    <input id="fileInput" type="file" accept=".svga" multiple class="visually-hidden" />
+    <input id="folderInput" type="file" webkitdirectory directory multiple class="visually-hidden" />
 
     <!-- Empty State -->
     <div id="emptyState" class="empty-state">

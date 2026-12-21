@@ -461,6 +461,38 @@ async function runOptimizeAndCompare() {
   }
 }
 
+async function readDirectoryHandle(dirHandle, prefix = "") {
+  const results = [];
+  const nextPrefix = prefix ? `${prefix}/${dirHandle.name}` : dirHandle.name;
+  for await (const entry of dirHandle.values()) {
+    if (entry.kind === "file") {
+      if (entry.name.toLowerCase().endsWith(".svga")) {
+        const file = await entry.getFile();
+        results.push({ file, relativePath: `${nextPrefix}/${file.name}` });
+      }
+    } else if (entry.kind === "directory") {
+      const nested = await readDirectoryHandle(entry, nextPrefix);
+      results.push(...nested);
+    }
+  }
+  return results;
+}
+
+async function pickFolder(folderInput) {
+  if (typeof window.showDirectoryPicker === "function") {
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: "read" });
+      const entries = await readDirectoryHandle(dirHandle);
+      await handleFileEntries(entries);
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+      // Fallback to webkitdirectory input if File System Access API is blocked
+    }
+  }
+  folderInput.click();
+}
+
 async function readEntryFiles(entry, prefix = "") {
   if (!entry) return [];
   if (entry.isFile) {
@@ -562,17 +594,16 @@ window.addEventListener("DOMContentLoaded", () => {
   const fileInput = document.getElementById("fileInput");
   const folderInput = document.getElementById("folderInput");
 
-  dropZone.onclick = () => fileInput.click();
   document.getElementById("btnPickFiles").onclick = (e) => {
     e.stopPropagation();
     fileInput.click();
   };
   document.getElementById("btnPickFolder").onclick = (e) => {
     e.stopPropagation();
-    folderInput.click();
+    pickFolder(folderInput);
   };
   document.getElementById("btnReupload").onclick = () => fileInput.click();
-  document.getElementById("btnReuploadFolder").onclick = () => folderInput.click();
+  document.getElementById("btnReuploadFolder").onclick = () => pickFolder(folderInput);
 
   fileInput.onchange = (e) => {
     handleFiles(e.target.files);
