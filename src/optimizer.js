@@ -5,7 +5,7 @@
  * 3. Optional lossy WebP compression
  */
 
-import { detectImageMime } from "./codec.js?v=20261221a";
+import { detectImageMime } from "./codec.js?v=20261221b";
 
 function cloneMovieShallow(movie) {
   return {
@@ -151,7 +151,7 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, useWebp, webpQua
   const outMime = useWebp ? "image/webp" : mime === "image/jpeg" ? "image/jpeg" : "image/png";
   const quality = outMime === "image/png" ? undefined : webpQuality;
   const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, quality));
-  if (!outBlob) {
+  if (!outBlob || (outMime === "image/webp" && outBlob.type !== "image/webp" && !needsResize)) {
     return { bytes, scaleX: 1, scaleY: 1 };
   }
   const outBuf = new Uint8Array(await outBlob.arrayBuffer());
