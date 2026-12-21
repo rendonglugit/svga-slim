@@ -9,9 +9,14 @@ const I18N = {
   zh: {
     title: "SVGA Slim",
     subtitle: "纯前端本地处理 · 降帧降功耗 · 缩图降内存 · 可选 WebP",
-    lblReupload: "更换文件",
-    dropTitle: "拖拽一个或多个 .svga 文件到这里，或点击选择",
-    dropHint: "所有解析与压缩均在浏览器本地完成，不会上传任何素材",
+    lblReupload: "选择文件",
+    lblReuploadFolder: "选择文件夹",
+    btnPickFiles: "选择 .svga 文件",
+    btnPickFolder: "选择文件夹（自动识别）",
+    dropTitle: "拖拽文件夹或 .svga 文件到这里",
+    dropHint: "支持递归扫描子目录中的 .svga 文件，导出 ZIP 时保留原目录结构，全程本地处理",
+    noSvgaFound: "未在所选内容中检测到有效的 .svga 文件",
+    detectedCount: (n) => `已自动识别 ${n} 个 .svga 文件`,
     secOpt: "优化参数",
     lblFps: "目标帧率 (FPS)",
     fpsKeep: "保持原帧率",
@@ -51,8 +56,13 @@ const I18N = {
     title: "SVGA Slim",
     subtitle: "100% Client-Side · FPS Downsampling · Resolution Scaling · Optional WebP",
     lblReupload: "Open Files",
-    dropTitle: "Drop one or more .svga files here, or click to browse",
-    dropHint: "Everything runs locally in your browser. Zero files are uploaded.",
+    lblReuploadFolder: "Open Folder",
+    btnPickFiles: "Select .svga Files",
+    btnPickFolder: "Select Folder (Auto-Detect)",
+    dropTitle: "Drop a folder or .svga files here",
+    dropHint: "Recursively detects .svga files in subfolders and preserves directory structure in ZIP export.",
+    noSvgaFound: "No .svga files detected in the selected items",
+    detectedCount: (n) => `Detected ${n} .svga file(s)`,
     secOpt: "Optimization",
     lblFps: "Target Frame Rate (FPS)",
     fpsKeep: "Keep Original",
@@ -172,7 +182,8 @@ function renderStats() {
 function applyI18n() {
   const d = I18N[lang];
   const textIds = [
-    "title", "subtitle", "lblReupload", "dropTitle", "dropHint", "secOpt", "lblFps",
+    "title", "subtitle", "lblReupload", "lblReuploadFolder", "btnPickFiles", "btnPickFolder",
+    "dropTitle", "dropHint", "secOpt", "lblFps",
     "lblScale", "lblMaxDim", "lblWebp", "webpNote", "lblQuality",
     "btnApply", "btnDownloadSingle", "btnBatchZip",
     "origLabel", "optLabel", "batchTitle",
@@ -251,7 +262,7 @@ function renderBatchTable() {
       ? `<span class="badge warn">${r.warnings.length}</span>`
       : `<span class="badge ok">OK</span>`;
     const nameCell = document.createElement("td");
-    nameCell.textContent = item.name;
+    nameCell.textContent = item.relativePath || item.name;
     tr.appendChild(nameCell);
     const restCells = document.createElement("template");
     restCells.innerHTML = `
@@ -275,6 +286,7 @@ async function selectFile(idx) {
   document.getElementById("emptyState").classList.add("hidden");
   document.getElementById("workbench").classList.remove("hidden");
   document.getElementById("btnReupload").classList.remove("hidden");
+  document.getElementById("btnReuploadFolder").classList.remove("hidden");
 
   renderWarnings(item.report);
   await runOptimizeAndCompare();
@@ -311,33 +323,87 @@ async function runOptimizeAndCompare() {
   }
 }
 
-async function handleFiles(fileList) {
-  const files = Array.from(fileList).filter((f) => f.name.toLowerCase().endsWith(".svga"));
-  if (!files.length) return;
+async function readEntryFiles(entry, prefix = "") {
+  if (!entry) return [];
+  if (entry.isFile) {
+    const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+    const rel = prefix ? `${prefix}/${file.name}` : file.name;
+    return [{ file, relativePath: rel }];
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const entries = [];
+    while (true) {
+      const batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+      if (!batch.length) break;
+      entries.push(...batch);
+    }
+    const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const nested = await Promise.all(entries.map((child) => readEntryFiles(child, nextPrefix)));
+    return nested.flat();
+  }
+  return [];
+}
 
-  loadedFiles = [];
-  for (const file of files) {
+async function extractFilesFromDataTransfer(dataTransfer) {
+  const items = Array.from(dataTransfer?.items || []);
+  const entries = items
+    .map((it) => (typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null))
+    .filter(Boolean);
+
+  if (entries.length > 0) {
+    const nested = await Promise.all(entries.map((entry) => readEntryFiles(entry)));
+    return nested.flat();
+  }
+  return Array.from(dataTransfer?.files || []).map((file) => ({
+    file,
+    relativePath: file.webkitRelativePath || file.name,
+  }));
+}
+
+async function handleFileEntries(entries) {
+  const svgaEntries = entries.filter(({ file }) => file.name.toLowerCase().endsWith(".svga"));
+  if (!svgaEntries.length) {
+    showToast(t("noSvgaFound"));
+    return;
+  }
+
+  const parsed = [];
+  for (const { file, relativePath } of svgaEntries) {
     try {
       const buf = await file.arrayBuffer();
       const { movie, fileSize } = await decodeSvga(buf);
       const report = await inspectSvga(movie, fileSize);
-      loadedFiles.push({
+      parsed.push({
         name: file.name,
+        relativePath: relativePath || file.name,
         rawBytes: new Uint8Array(buf),
         movie,
         report,
       });
     } catch (err) {
       if (err.message === "SVGA_1X_UNSUPPORTED") {
-        showToast(`${file.name}: ${t("err1x")}`);
+        showToast(`${relativePath || file.name}: ${t("err1x")}`);
       } else {
-        showToast(`${file.name}: ${err.message}`);
+        showToast(`${relativePath || file.name}: ${err.message}`);
       }
     }
   }
-  if (!loadedFiles.length) return;
+  if (!parsed.length) return;
+  loadedFiles = parsed;
+  if (loadedFiles.length > 1) {
+    showToast(I18N[lang].detectedCount(loadedFiles.length));
+  }
   document.getElementById("btnBatchZip").classList.toggle("hidden", loadedFiles.length <= 1);
   await selectFile(0);
+}
+
+async function handleFiles(fileList) {
+  const entries = Array.from(fileList || []).map((file) => ({
+    file,
+    relativePath: file.webkitRelativePath || file.name,
+  }));
+  await handleFileEntries(entries);
 }
 
 function downloadBlob(blob, filename) {
@@ -355,20 +421,45 @@ window.addEventListener("DOMContentLoaded", () => {
 
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
+  const folderInput = document.getElementById("folderInput");
 
   dropZone.onclick = () => fileInput.click();
+  document.getElementById("btnPickFiles").onclick = (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  };
+  document.getElementById("btnPickFolder").onclick = (e) => {
+    e.stopPropagation();
+    folderInput.click();
+  };
   document.getElementById("btnReupload").onclick = () => fileInput.click();
+  document.getElementById("btnReuploadFolder").onclick = () => folderInput.click();
+
   fileInput.onchange = (e) => {
+    handleFiles(e.target.files);
+    e.target.value = "";
+  };
+  folderInput.onchange = (e) => {
     handleFiles(e.target.files);
     e.target.value = "";
   };
 
   dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("drag"); };
   dropZone.ondragleave = () => dropZone.classList.remove("drag");
-  dropZone.ondrop = (e) => {
+  dropZone.ondrop = async (e) => {
     e.preventDefault();
     dropZone.classList.remove("drag");
-    handleFiles(e.dataTransfer.files);
+    const entries = await extractFilesFromDataTransfer(e.dataTransfer);
+    await handleFileEntries(entries);
+  };
+
+  // Also allow dropping files/folders anywhere when already in workbench
+  document.body.ondragover = (e) => e.preventDefault();
+  document.body.ondrop = async (e) => {
+    if (e.target.closest("#dropZone")) return;
+    e.preventDefault();
+    const entries = await extractFilesFromDataTransfer(e.dataTransfer);
+    if (entries.length) await handleFileEntries(entries);
   };
 
   document.getElementById("fpsSelect").onchange = (e) => {
@@ -429,10 +520,11 @@ window.addEventListener("DOMContentLoaded", () => {
       for (const item of loadedFiles) {
         const optMovie = await optimizeSvga(item.movie, opts);
         const optBytes = await encodeSvga(optMovie);
-        const count = usedNames.get(item.name) || 0;
-        usedNames.set(item.name, count + 1);
-        const outName = count === 0 ? item.name : item.name.replace(/(\.svga)?$/i, ` (${count})$1`);
-        zip.file(outName, optBytes);
+        const relPath = item.relativePath || item.name;
+        const count = usedNames.get(relPath) || 0;
+        usedNames.set(relPath, count + 1);
+        const outPath = count === 0 ? relPath : relPath.replace(/(\.svga)?$/i, ` (${count})$1`);
+        zip.file(outPath, optBytes);
       }
       const zipBlob = await zip.generateAsync({ type: "blob" });
       downloadBlob(zipBlob, "svga-optimized.zip");

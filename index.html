@@ -496,24 +496,33 @@
           </svg>
           <span id="lblReupload"></span>
         </button>
+        <button id="btnReuploadFolder" class="btn-secondary hidden">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span id="lblReuploadFolder"></span>
+        </button>
         <button id="langBtn" class="btn-secondary" onclick="toggleLang()">中文</button>
       </div>
     </header>
 
     <input id="fileInput" type="file" accept=".svga" multiple class="hidden" />
+    <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
 
     <!-- Empty State -->
     <div id="emptyState" class="empty-state">
       <div id="dropZone" class="drop-zone">
         <div class="drop-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="17 8 12 3 7 8"></polyline>
-            <line x1="12" y1="3" x2="12" y2="15"></line>
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
           </svg>
         </div>
         <div id="dropTitle" class="drop-title"></div>
         <div id="dropHint" class="drop-hint"></div>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button type="button" id="btnPickFiles" class="btn-secondary"></button>
+          <button type="button" id="btnPickFolder" class="btn-primary"></button>
+        </div>
       </div>
     </div>
 
