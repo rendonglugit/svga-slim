@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221m";
-import { optimizeSvga } from "./optimizer.js?v=20261221m";
-import { DualSvgaPlayer } from "./player.js?v=20261221m";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221n";
+import { optimizeSvga } from "./optimizer.js?v=20261221n";
+import { DualSvgaPlayer } from "./player.js?v=20261221n";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -683,7 +683,7 @@ function renderBatchTable() {
 
     const restCells = document.createElement("template");
     restCells.innerHTML = `
-      <td>${r.fps}</td>
+      <td>${r.fps}fps · ${r.frames}f</td>
       <td>${r.width}×${r.height}</td>
       <td>${r.estMemMb.toFixed(1)} MB</td>
       <td>${formatBytes(r.fileSize)}</td>
@@ -1434,7 +1434,7 @@ window.addEventListener("DOMContentLoaded", () => {
           }
           return base;
         }).join("; ");
-        return `| \`${it.relativePath || it.name}\` | ${r.fps} | ${r.width}×${r.height} | ${r.estMemMb.toFixed(1)} MB | ${formatBytes(r.fileSize)} | ${reasons} |`;
+        return `| \`${it.relativePath || it.name}\` | ${r.fps}fps (${r.frames}f) | ${r.width}×${r.height} | ${r.estMemMb.toFixed(1)} MB | ${formatBytes(r.fileSize)} | ${reasons} |`;
       }),
     ];
     try {
