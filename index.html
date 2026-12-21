@@ -555,6 +555,42 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .batch-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .batch-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .threshold-bar {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .threshold-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .threshold-grid label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    tbody tr.row-high td:first-child { box-shadow: inset 3px 0 0 var(--high-text); }
+    tbody tr.row-warn td:first-child { box-shadow: inset 3px 0 0 var(--warn-text); }
     .visually-hidden {
       position: fixed;
       left: -9999px;
@@ -769,7 +805,47 @@
         </div>
 
         <div id="batchCard" class="card hidden">
-          <div id="batchTitle" class="sec-title" style="margin-bottom:10px;"></div>
+          <div class="batch-header">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div id="batchTitle" class="sec-title"></div>
+              <span id="batchSummaryMeta" class="note mono"></span>
+            </div>
+            <div class="batch-actions">
+              <div class="seg-group" id="batchFilterTabs">
+                <button type="button" class="seg-btn active" data-filter="issues" id="tabIssues"></button>
+                <button type="button" class="seg-btn" data-filter="all" id="tabAll"></button>
+                <button type="button" class="seg-btn" data-filter="ok" id="tabOk"></button>
+              </div>
+              <button type="button" id="btnCopyIssues" class="btn-secondary hidden"></button>
+              <button type="button" id="btnBatchIssuesZip" class="btn-primary hidden"></button>
+            </div>
+          </div>
+
+          <details class="assets-details threshold-bar">
+            <summary>
+              <span id="lblThresholds" class="note" style="font-weight:600;"></span>
+              <span id="thresholdsPreview" class="note mono"></span>
+            </summary>
+            <div class="threshold-grid">
+              <label>
+                <span id="lblThFps"></span>
+                <input id="thFps" type="number" min="0" max="120" value="30" />
+              </label>
+              <label>
+                <span id="lblThMem"></span>
+                <input id="thMem" type="number" min="0" max="512" value="30" />
+              </label>
+              <label>
+                <span id="lblThSize"></span>
+                <input id="thSize" type="number" min="0" max="20480" step="50" value="500" />
+              </label>
+              <label>
+                <span id="lblThDim"></span>
+                <input id="thDim" type="number" min="0" max="4096" step="64" value="1080" />
+              </label>
+            </div>
+          </details>
+
           <div class="table-wrap">
             <table>
               <thead>

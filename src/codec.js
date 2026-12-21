@@ -79,7 +79,49 @@ export async function encodeSvga(movieObj) {
   return window.pako.deflate(encoded);
 }
 
-export async function inspectSvga(movie, fileSize) {
+export const DEFAULT_THRESHOLDS = {
+  maxFps: 30,
+  maxMemMb: 30,
+  maxSizeKb: 500,
+  maxImgDim: 1080,
+};
+
+export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
+  const {
+    maxFps = 30,
+    maxMemMb = 30,
+    maxSizeKb = 500,
+    maxImgDim = 1080,
+  } = thresholds;
+  const warnings = [];
+  const { fps = 0, estMemMb = 0, fileSize = 0, maxImgDim: imgMax = 0 } = metrics;
+
+  if (maxFps > 0 && fps > maxFps) {
+    const level = fps > Math.max(60, maxFps * 2) ? "high" : "warn";
+    warnings.push({ level, code: "FPS_HIGH", value: fps, limit: maxFps });
+  }
+  if (maxMemMb > 0 && estMemMb > maxMemMb) {
+    const level = estMemMb > maxMemMb * 1.5 ? "high" : "warn";
+    warnings.push({ level, code: "MEM_HIGH", value: estMemMb.toFixed(1), limit: maxMemMb });
+  }
+  const sizeKb = fileSize / 1024;
+  if (maxSizeKb > 0 && sizeKb > maxSizeKb) {
+    const level = sizeKb > maxSizeKb * 2 ? "high" : "warn";
+    warnings.push({ level, code: "SIZE_HIGH", value: Math.round(sizeKb), limit: maxSizeKb });
+  }
+  if (maxImgDim > 0 && imgMax > maxImgDim) {
+    warnings.push({ level: "warn", code: "IMG_OVERSIZE", value: imgMax, limit: maxImgDim });
+  }
+
+  let severity = 0;
+  for (const w of warnings) {
+    if (w.level === "high") severity = 2;
+    else if (w.level === "warn" && severity < 1) severity = 1;
+  }
+  return { warnings, severity };
+}
+
+export async function inspectSvga(movie, fileSize, thresholds = DEFAULT_THRESHOLDS) {
   const params = movie.params || {};
   const fps = params.fps || 20;
   const frames = params.frames || 0;
@@ -130,20 +172,12 @@ export async function inspectSvga(movie, fileSize) {
   }
   imageDetails.sort((a, b) => b.memBytes - a.memBytes || b.fileBytes - a.fileBytes);
 
-  const warnings = [];
-  if (fps > 60) {
-    warnings.push({ level: "high", code: "FPS_GT_60", value: fps });
-  } else if (fps > 30) {
-    warnings.push({ level: "warn", code: "FPS_GT_30", value: fps });
-  }
   const estMemMb = totalBitmapBytes / (1024 * 1024);
-  if (estMemMb > 30) {
-    warnings.push({ level: "high", code: "MEM_HIGH", value: estMemMb.toFixed(1) });
-  }
   const maxImgDim = imageDetails.reduce((m, it) => Math.max(m, it.width, it.height), 0);
-  if (maxImgDim > 1080) {
-    warnings.push({ level: "warn", code: "IMG_OVERSIZE", value: maxImgDim });
-  }
+  const { warnings, severity } = evaluateWarnings(
+    { fps, estMemMb, fileSize, maxImgDim },
+    thresholds
+  );
 
   return {
     version: movie.version || "2.0",
@@ -159,7 +193,9 @@ export async function inspectSvga(movie, fileSize) {
     fileSize,
     estMemBytes: totalBitmapBytes,
     estMemMb,
+    maxImgDim,
     imageDetails,
     warnings,
+    severity,
   };
 }
