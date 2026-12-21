@@ -9,6 +9,7 @@ MODE="live"
 PKG=""
 LOG_FILE=""
 DEVICE_SERIAL=""
+ADB_BIN=""
 
 usage() {
   cat <<'EOF'
@@ -23,6 +24,7 @@ Modes:
 Options:
   -o, --out <dir>      Output directory (default: ./collected_svga)
   -s, --serial <id>    Target adb device serial (`adb -s <id>`)
+  --adb <path>         Explicit path to adb binary
   -h, --help           Show this help
 
 After collection, drag the output folder directly into SVGA Slim!
@@ -37,14 +39,53 @@ while [[ $# -gt 0 ]]; do
     --log) MODE="log"; LOG_FILE="${2:-}"; shift 2 ;;
     -o|--out) OUT_DIR="${2:-}"; shift 2 ;;
     -s|--serial) DEVICE_SERIAL="${2:-}"; shift 2 ;;
+    --adb) ADB_BIN="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
   esac
 done
 
-ADB=(adb)
-if [[ -n "$DEVICE_SERIAL" ]]; then
-  ADB=(adb -s "$DEVICE_SERIAL")
+resolve_adb() {
+  if [[ -n "$ADB_BIN" && -x "$ADB_BIN" ]]; then
+    echo "$ADB_BIN"
+    return 0
+  fi
+  if command -v adb >/dev/null 2>&1; then
+    command -v adb
+    return 0
+  fi
+  local candidates=(
+    "${ANDROID_HOME:-}/platform-tools/adb"
+    "${ANDROID_SDK_ROOT:-}/platform-tools/adb"
+    "$HOME/Library/Android/sdk/platform-tools/adb"
+    "$HOME/Android/Sdk/platform-tools/adb"
+    "/opt/homebrew/bin/adb"
+    "/usr/local/bin/adb"
+  )
+  for c in "${candidates[@]}"; do
+    if [[ -n "$c" && -x "$c" ]]; then
+      echo "$c"
+      return 0
+    fi
+  done
+  return 1
+}
+
+ADB=()
+if [[ "$MODE" != "log" ]]; then
+  if ! RESOLVED_ADB=$(resolve_adb); then
+    echo "Error: 'adb' not found in PATH or standard Android SDK locations." >&2
+    echo "Tips:" >&2
+    echo "  1. Add Android SDK platform-tools to PATH, e.g.:" >&2
+    echo "     export PATH=\"\$HOME/Library/Android/sdk/platform-tools:\$PATH\"" >&2
+    echo "  2. Or pass --adb /path/to/adb" >&2
+    echo "  3. Or use --log <file> to extract from a local log/HAR file without adb." >&2
+    exit 1
+  fi
+  ADB=("$RESOLVED_ADB")
+  if [[ -n "$DEVICE_SERIAL" ]]; then
+    ADB=("$RESOLVED_ADB" -s "$DEVICE_SERIAL")
+  fi
 fi
 
 mkdir -p "$OUT_DIR"
