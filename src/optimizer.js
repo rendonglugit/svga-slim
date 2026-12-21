@@ -186,10 +186,13 @@ function compensateSpriteTransform(frame, sx, sy) {
   };
 }
 
+const HARDWARE_TEXTURE_LIMIT_PX = 2048;
+
 export async function optimizeSvga(movie, options) {
   const {
     targetFps = 30,
     scaleRatio = 1.0,
+    maxCanvasRatio = 2.0,
     maxDim = 0,
     useWebp = false,
     webpQuality = 0.78,
@@ -276,6 +279,12 @@ export async function optimizeSvga(movie, options) {
     if (sp.matteKey) referencedKeys.add(sp.matteKey);
   }
 
+  const viewBoxMax = Math.max(out.params?.viewBoxWidth || 0, out.params?.viewBoxHeight || 0);
+  const ratioCapDim = maxCanvasRatio > 0 && viewBoxMax > 0 ? Math.round(viewBoxMax * maxCanvasRatio) : 0;
+  let effectiveMaxDim = HARDWARE_TEXTURE_LIMIT_PX;
+  if (ratioCapDim > 0) effectiveMaxDim = Math.min(effectiveMaxDim, ratioCapDim);
+  if (maxDim > 0) effectiveMaxDim = Math.min(effectiveMaxDim, maxDim);
+
   const scaleMap = new Map();
   for (const key of Object.keys(out.images || {})) {
     if (audioKeys.has(key)) continue;
@@ -290,7 +299,7 @@ export async function optimizeSvga(movie, options) {
     if (!(rawBytes instanceof Uint8Array)) continue;
     const res = await transformImageBytes(rawBytes, {
       scaleRatio,
-      maxDim,
+      maxDim: effectiveMaxDim,
       useWebp,
       webpQuality,
     });

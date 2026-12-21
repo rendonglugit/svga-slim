@@ -42,7 +42,11 @@ const I18N = {
     fpsKeep: "保持原帧率",
     fpsCustom: "自定义...",
     lblScale: "分辨率缩放（降低运行时内存）",
-    lblMaxDim: "内嵌贴图最大边长 (px，0 为不限)",
+    lblMaxCanvasRatio: "贴图相对画布上限 (防过采样)",
+    ratio2x: "≤ 2.0x 画布 (保留二倍高清图)",
+    ratio15x: "≤ 1.5x 画布",
+    ratio1x: "≤ 1.0x 画布 (严格1:1)",
+    ratioOff: "不限 (仅 2048px 硬件封顶)",
     lblWebp: "启用 WebP 有损压缩",
     webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
     lblQuality: "质量",
@@ -136,7 +140,11 @@ const I18N = {
     fpsKeep: "Keep Original",
     fpsCustom: "Custom...",
     lblScale: "Image Scale Ratio (Reduces RAM)",
-    lblMaxDim: "Max Embedded Image Dim (px, 0 = off)",
+    lblMaxCanvasRatio: "Max Texture / Canvas Ratio",
+    ratio2x: "≤ 2.0x Canvas (Keep 2x Retina)",
+    ratio15x: "≤ 1.5x Canvas",
+    ratio1x: "≤ 1.0x Canvas (Strict 1:1)",
+    ratioOff: "Unlimited (2048px HW cap only)",
     lblWebp: "Enable Lossy WebP Compression",
     webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
     lblQuality: "Quality",
@@ -286,7 +294,7 @@ function applyI18n() {
     "logModalTitle", "logModalHint", "btnUploadLogFile", "btnScanLog",
     "colLogUrl", "colLogHits", "colLogStatus", "btnDownloadCurlScript",
     "dropTitle", "dropHint", "secOpt", "lblFps",
-    "lblScale", "lblMaxDim", "lblWebp", "webpNote", "lblQuality",
+    "lblScale", "lblMaxCanvasRatio", "lblWebp", "webpNote", "lblQuality",
     "lblPruneOrphans", "pruneOrphansNote",
     "btnApply", "btnDownloadSingle", "btnCopyReport", "btnBatchZip",
     "origLabel", "optLabel", "assetsTitle",
@@ -302,6 +310,10 @@ function applyI18n() {
   if (keepOpt) keepOpt.textContent = d.fpsKeep;
   const customOpt = document.getElementById("fpsCustomOpt");
   if (customOpt) customOpt.textContent = d.fpsCustom;
+  document.getElementById("ratio2xOpt").textContent = d.ratio2x;
+  document.getElementById("ratio15xOpt").textContent = d.ratio15x;
+  document.getElementById("ratio1xOpt").textContent = d.ratio1x;
+  document.getElementById("ratioOffOpt").textContent = d.ratioOff;
   const logInput = document.getElementById("logTextInput");
   if (logInput) logInput.placeholder = d.logPlaceholder;
   document.getElementById("bgCheckerBtn").textContent = d.bgChecker;
@@ -328,16 +340,16 @@ function getOptions() {
   const customFps = Number(document.getElementById("fpsCustom").value);
   const targetFps = fpsVal === -1 ? (customFps || 30) : fpsVal;
   const scaleRatio = Number(document.getElementById("scaleSelect").value);
-  const maxDim = Number(document.getElementById("maxDimInput").value) || 0;
+  const maxCanvasRatio = Number(document.getElementById("maxCanvasRatioSelect").value) || 0;
   const useWebp = document.getElementById("webpCheck").checked;
   const webpQuality = Number(document.getElementById("webpQuality").value) / 100;
   const pruneOrphans = document.getElementById("pruneOrphansCheck").checked;
   const item = loadedFiles[activeIndex];
   const protectedKeys = item?.protectedKeys || new Set();
-  return { targetFps, scaleRatio, maxDim, useWebp, webpQuality, pruneOrphans, protectedKeys };
+  return { targetFps, scaleRatio, maxCanvasRatio, useWebp, webpQuality, pruneOrphans, protectedKeys };
 }
 
-const PREFS_KEY = "svga_slim_prefs_v3";
+const PREFS_KEY = "svga_slim_prefs_v4";
 
 function savePrefs() {
   try {
@@ -345,7 +357,7 @@ function savePrefs() {
       fpsSelect: document.getElementById("fpsSelect").value,
       fpsCustom: document.getElementById("fpsCustom").value,
       scaleSelect: document.getElementById("scaleSelect").value,
-      maxDimInput: document.getElementById("maxDimInput").value,
+      maxCanvasRatioSelect: document.getElementById("maxCanvasRatioSelect").value,
       webpCheck: document.getElementById("webpCheck").checked,
       webpQuality: document.getElementById("webpQuality").value,
       pruneOrphansCheck: document.getElementById("pruneOrphansCheck").checked,
@@ -372,7 +384,7 @@ function loadPrefs() {
     setVal("fpsSelect", prefs.fpsSelect);
     setVal("fpsCustom", prefs.fpsCustom);
     setVal("scaleSelect", prefs.scaleSelect);
-    setVal("maxDimInput", prefs.maxDimInput);
+    setVal("maxCanvasRatioSelect", prefs.maxCanvasRatioSelect);
     setVal("webpQuality", prefs.webpQuality);
     setVal("thFps", prefs.thFps);
     setVal("thMem", prefs.thMem);
@@ -392,10 +404,13 @@ function loadPrefs() {
   }
 }
 
-function syncFpsToThreshold() {
-  const { targetFps } = getOptions();
+function syncOptionsToThresholds() {
+  const { targetFps, maxCanvasRatio } = getOptions();
   if (targetFps > 0) {
     document.getElementById("thFps").value = String(targetFps);
+  }
+  if (maxCanvasRatio > 0) {
+    document.getElementById("thRatio").value = String(maxCanvasRatio);
   }
   savePrefs();
   regradeLoadedFiles();
@@ -1121,10 +1136,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("fpsSelect").onchange = (e) => {
     document.getElementById("fpsCustom").classList.toggle("hidden", e.target.value !== "-1");
-    syncFpsToThreshold();
+    syncOptionsToThresholds();
   };
-  document.getElementById("fpsCustom").oninput = syncFpsToThreshold;
-  document.getElementById("maxDimInput").oninput = savePrefs;
+  document.getElementById("fpsCustom").oninput = syncOptionsToThresholds;
+  document.getElementById("maxCanvasRatioSelect").onchange = syncOptionsToThresholds;
   document.getElementById("scaleSelect").onchange = savePrefs;
   document.getElementById("pruneOrphansCheck").onchange = savePrefs;
   document.getElementById("webpCheck").onchange = (e) => {

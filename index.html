@@ -700,8 +700,13 @@
         </label>
 
         <label class="field">
-          <span id="lblMaxDim"></span>
-          <input id="maxDimInput" type="number" min="0" max="4096" step="64" value="1080" />
+          <span id="lblMaxCanvasRatio"></span>
+          <select id="maxCanvasRatioSelect">
+            <option value="2" selected id="ratio2xOpt">≤ 2.0x</option>
+            <option value="1.5" id="ratio15xOpt">≤ 1.5x</option>
+            <option value="1" id="ratio1xOpt">≤ 1.0x</option>
+            <option value="0" id="ratioOffOpt"></option>
+          </select>
         </label>
 
         <div class="webp-box">
