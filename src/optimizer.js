@@ -193,6 +193,8 @@ export async function optimizeSvga(movie, options) {
     maxDim = 0,
     useWebp = false,
     webpQuality = 0.78,
+    pruneOrphans = false,
+    protectedKeys = new Set(),
   } = options;
 
   const out = cloneMovieShallow(movie);
@@ -266,11 +268,24 @@ export async function optimizeSvga(movie, options) {
     }
   }
 
-  // 2. Image Downscaling & WebP Compression + Transform Compensation
+  // 2. Image Downscaling, Orphan Pruning & WebP Compression + Transform Compensation
   const audioKeys = new Set((out.audios || []).map((a) => a.audioKey).filter(Boolean));
+  const referencedKeys = new Set();
+  for (const sp of out.sprites || []) {
+    if (sp.imageKey) referencedKeys.add(sp.imageKey);
+    if (sp.matteKey) referencedKeys.add(sp.matteKey);
+  }
+
   const scaleMap = new Map();
   for (const key of Object.keys(out.images || {})) {
     if (audioKeys.has(key)) continue;
+    if (pruneOrphans && !referencedKeys.has(key)) {
+      delete out.images[key];
+      continue;
+    }
+    if (protectedKeys && protectedKeys.has(key)) {
+      continue;
+    }
     const rawBytes = out.images[key];
     if (!(rawBytes instanceof Uint8Array)) continue;
     const res = await transformImageBytes(rawBytes, {

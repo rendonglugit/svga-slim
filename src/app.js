@@ -26,9 +26,13 @@ const I18N = {
     lblWebp: "启用 WebP 有损压缩",
     webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
     lblQuality: "质量",
+    lblPruneOrphans: "清理孤立未引用图片",
+    pruneOrphansNote: "仅移除不被任何 Sprite 引用的废图；被图层引用的动态替换图不会被删除。",
     btnApply: "应用优化并对比",
     btnApplying: "处理中...",
     btnDownloadSingle: "下载优化后 .svga",
+    btnCopyReport: "复制对比报告",
+    copiedReport: "已复制 Markdown 对比报告",
     btnBatchZip: "批量打包 ZIP",
     btnBatchWorking: "打包中...",
     origLabel: "原版 (Original)",
@@ -38,6 +42,16 @@ const I18N = {
     bgLight: "纯白",
     statSize: "体积",
     statMem: "内存",
+    assetsTitle: "内嵌素材明细（按内存降序）",
+    assetsMeta: (n, orphans, prot) => `共 ${n} 张${orphans ? ` · ${orphans} 张孤立` : ""}${prot ? ` · ${prot} 张已保护` : ""}`,
+    colAssetPreview: "预览",
+    colAssetKey: "imageKey",
+    colAssetDim: "尺寸",
+    colAssetMem: "预估内存",
+    colAssetSize: "文件体积",
+    colAssetProtect: "保护动态 Key",
+    badgeOrphan: "孤立",
+    badgeProtected: "已保护",
     batchTitle: "批量文件队列",
     colFile: "文件名",
     colFps: "帧率",
@@ -72,9 +86,13 @@ const I18N = {
     lblWebp: "Enable Lossy WebP Compression",
     webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
     lblQuality: "Quality",
+    lblPruneOrphans: "Prune orphan unreferenced images",
+    pruneOrphansNote: "Only removes images not referenced by any Sprite. Dynamic placeholder keys remain intact.",
     btnApply: "Optimize & Compare",
     btnApplying: "Optimizing...",
     btnDownloadSingle: "Download Optimized .svga",
+    btnCopyReport: "Copy Report",
+    copiedReport: "Copied Markdown report",
     btnBatchZip: "Batch Download ZIP",
     btnBatchWorking: "Packaging...",
     origLabel: "Original",
@@ -84,6 +102,16 @@ const I18N = {
     bgLight: "Light",
     statSize: "Size",
     statMem: "Est. RAM",
+    assetsTitle: "Embedded Assets (Top RAM)",
+    assetsMeta: (n, orphans, prot) => `${n} image(s)${orphans ? ` · ${orphans} orphan` : ""}${prot ? ` · ${prot} protected` : ""}`,
+    colAssetPreview: "Preview",
+    colAssetKey: "imageKey",
+    colAssetDim: "Dimensions",
+    colAssetMem: "Est. RAM",
+    colAssetSize: "File Size",
+    colAssetProtect: "Protect Key",
+    badgeOrphan: "Orphan",
+    badgeProtected: "Protected",
     batchTitle: "Batch Queue",
     colFile: "File",
     colFps: "FPS",
@@ -109,11 +137,13 @@ let lastOptReport = null;
 
 function t(k) { return I18N[lang][k]; }
 
-function showToast(msg) {
+let _assetThumbUrls = [];
+
+function showToast(msg, type = "error") {
   const container = document.getElementById("toastContainer");
   if (!container) return;
   const el = document.createElement("div");
-  el.className = "toast";
+  el.className = type === "ok" ? "toast ok" : "toast";
   el.textContent = msg;
   container.appendChild(el);
   setTimeout(() => el.remove(), 4500);
@@ -185,9 +215,11 @@ function applyI18n() {
     "title", "subtitle", "lblReupload", "lblReuploadFolder", "btnPickFiles", "btnPickFolder",
     "dropTitle", "dropHint", "secOpt", "lblFps",
     "lblScale", "lblMaxDim", "lblWebp", "webpNote", "lblQuality",
-    "btnApply", "btnDownloadSingle", "btnBatchZip",
-    "origLabel", "optLabel", "batchTitle",
-    "colFile", "colFps", "colRes", "colMem", "colSize", "colStatus"
+    "lblPruneOrphans", "pruneOrphansNote",
+    "btnApply", "btnDownloadSingle", "btnCopyReport", "btnBatchZip",
+    "origLabel", "optLabel", "assetsTitle",
+    "colAssetPreview", "colAssetKey", "colAssetDim", "colAssetMem", "colAssetSize", "colAssetProtect",
+    "batchTitle", "colFile", "colFps", "colRes", "colMem", "colSize", "colStatus"
   ];
   for (const id of textIds) {
     const el = document.getElementById(id);
@@ -205,6 +237,7 @@ function applyI18n() {
   renderBatchTable();
   if (loadedFiles[activeIndex]) {
     renderWarnings(loadedFiles[activeIndex].report);
+    renderAssetsTable(loadedFiles[activeIndex]);
     renderStats();
   }
 }
@@ -223,7 +256,10 @@ function getOptions() {
   const maxDim = Number(document.getElementById("maxDimInput").value) || 0;
   const useWebp = document.getElementById("webpCheck").checked;
   const webpQuality = Number(document.getElementById("webpQuality").value) / 100;
-  return { targetFps, scaleRatio, maxDim, useWebp, webpQuality };
+  const pruneOrphans = document.getElementById("pruneOrphansCheck").checked;
+  const item = loadedFiles[activeIndex];
+  const protectedKeys = item?.protectedKeys || new Set();
+  return { targetFps, scaleRatio, maxDim, useWebp, webpQuality, pruneOrphans, protectedKeys };
 }
 
 function renderWarnings(report) {
@@ -277,6 +313,107 @@ function renderBatchTable() {
   });
 }
 
+function clearAssetThumbUrls() {
+  for (const url of _assetThumbUrls) {
+    URL.revokeObjectURL(url);
+  }
+  _assetThumbUrls = [];
+}
+
+function renderAssetsTable(item) {
+  clearAssetThumbUrls();
+  const tbody = document.getElementById("assetsBody");
+  const meta = document.getElementById("assetsMeta");
+  if (!tbody || !item) return;
+
+  const details = item.report.imageDetails || [];
+  const totalMem = item.report.estMemBytes || 0;
+  const protSet = item.protectedKeys || (item.protectedKeys = new Set());
+  if (meta) {
+    meta.textContent = I18N[lang].assetsMeta(details.length, item.report.orphanCount || 0, protSet.size);
+  }
+
+  tbody.innerHTML = "";
+  for (const imgInfo of details) {
+    const tr = document.createElement("tr");
+    tr.style.cursor = "default";
+
+    // Preview cell
+    const tdPrev = document.createElement("td");
+    const thumbBox = document.createElement("div");
+    thumbBox.className = "thumb-box";
+    const rawBytes = item.movie.images?.[imgInfo.key];
+    if (rawBytes instanceof Uint8Array && imgInfo.mime !== "unknown") {
+      const url = URL.createObjectURL(new Blob([rawBytes], { type: imgInfo.mime }));
+      _assetThumbUrls.push(url);
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = imgInfo.key;
+      thumbBox.appendChild(img);
+    }
+    tdPrev.appendChild(thumbBox);
+    tr.appendChild(tdPrev);
+
+    // Key + badges
+    const tdKey = document.createElement("td");
+    const keySpan = document.createElement("span");
+    keySpan.className = "mono";
+    keySpan.textContent = imgInfo.key;
+    tdKey.appendChild(keySpan);
+    if (!imgInfo.referenced) {
+      const b = document.createElement("span");
+      b.className = "badge warn";
+      b.style.marginLeft = "6px";
+      b.textContent = t("badgeOrphan");
+      tdKey.appendChild(b);
+    }
+    if (protSet.has(imgInfo.key)) {
+      const b = document.createElement("span");
+      b.className = "badge ok";
+      b.style.marginLeft = "6px";
+      b.textContent = t("badgeProtected");
+      tdKey.appendChild(b);
+    }
+    tr.appendChild(tdKey);
+
+    // Dimensions
+    const tdDim = document.createElement("td");
+    tdDim.className = "mono";
+    tdDim.textContent = `${imgInfo.width}×${imgInfo.height}`;
+    tr.appendChild(tdDim);
+
+    // Est RAM
+    const tdMem = document.createElement("td");
+    tdMem.className = "mono";
+    const memPct = totalMem > 0 ? ((imgInfo.memBytes / totalMem) * 100).toFixed(0) : "0";
+    tdMem.textContent = `${(imgInfo.memBytes / (1024 * 1024)).toFixed(2)} MB (${memPct}%)`;
+    tr.appendChild(tdMem);
+
+    // File Size
+    const tdSize = document.createElement("td");
+    tdSize.className = "mono";
+    tdSize.textContent = formatBytes(imgInfo.fileBytes);
+    tr.appendChild(tdSize);
+
+    // Protect checkbox
+    const tdProt = document.createElement("td");
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.checked = protSet.has(imgInfo.key);
+    chk.disabled = !imgInfo.referenced;
+    chk.onchange = () => {
+      if (chk.checked) protSet.add(imgInfo.key);
+      else protSet.delete(imgInfo.key);
+      renderAssetsTable(item);
+      runOptimizeAndCompare();
+    };
+    tdProt.appendChild(chk);
+    tr.appendChild(tdProt);
+
+    tbody.appendChild(tr);
+  }
+}
+
 async function selectFile(idx) {
   activeIndex = idx;
   renderBatchTable();
@@ -289,6 +426,7 @@ async function selectFile(idx) {
   document.getElementById("btnReuploadFolder").classList.remove("hidden");
 
   renderWarnings(item.report);
+  renderAssetsTable(item);
   await runOptimizeAndCompare();
 }
 
@@ -380,6 +518,7 @@ async function handleFileEntries(entries) {
         rawBytes: new Uint8Array(buf),
         movie,
         report,
+        protectedKeys: new Set(),
       });
     } catch (err) {
       if (err.message === "SVGA_1X_UNSUPPORTED") {
@@ -508,6 +647,30 @@ window.addEventListener("DOMContentLoaded", () => {
     downloadBlob(new Blob([lastOptBytes], { type: "application/octet-stream" }), lastOptName);
   };
 
+  document.getElementById("btnCopyReport").onclick = async () => {
+    const item = loadedFiles[activeIndex];
+    if (!item || !lastOptReport) return;
+    const origR = item.report;
+    const optR = lastOptReport;
+    const sizePct = origR.fileSize > 0 ? (((optR.fileSize - origR.fileSize) / origR.fileSize) * 100).toFixed(1) : "0.0";
+    const memPct = origR.estMemBytes > 0 ? (((optR.estMemBytes - origR.estMemBytes) / origR.estMemBytes) * 100).toFixed(1) : "0.0";
+    const md = [
+      `### SVGA Slim Report: \`${item.relativePath || item.name}\``,
+      `| Metric | Original | Optimized | Delta |`,
+      `| --- | --- | --- | --- |`,
+      `| FPS | ${origR.fps} fps | ${optR.fps} fps | ${optR.frames}/${origR.frames}f |`,
+      `| File Size | ${formatBytes(origR.fileSize)} | ${formatBytes(optR.fileSize)} | ${Number(sizePct) > 0 ? "+" : ""}${sizePct}% |`,
+      `| Est. RAM | ${origR.estMemMb.toFixed(2)} MB | ${optR.estMemMb.toFixed(2)} MB | ${Number(memPct) > 0 ? "+" : ""}${memPct}% |`,
+      `| Assets | ${origR.imageCount} (${origR.orphanCount || 0} orphan) | ${optR.imageCount} | - |`,
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(md);
+      showToast(t("copiedReport"), "ok");
+    } catch (err) {
+      showToast(`Copy failed: ${err.message}`);
+    }
+  };
+
   document.getElementById("btnBatchZip").onclick = async () => {
     if (!loadedFiles.length) return;
     const btnZip = document.getElementById("btnBatchZip");
@@ -518,7 +681,10 @@ window.addEventListener("DOMContentLoaded", () => {
       const zip = new window.JSZip();
       const usedNames = new Map();
       for (const item of loadedFiles) {
-        const optMovie = await optimizeSvga(item.movie, opts);
+        const optMovie = await optimizeSvga(item.movie, {
+          ...opts,
+          protectedKeys: item.protectedKeys || new Set(),
+        });
         const optBytes = await encodeSvga(optMovie);
         const relPath = item.relativePath || item.name;
         const count = usedNames.get(relPath) || 0;

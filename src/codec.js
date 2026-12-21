@@ -88,13 +88,21 @@ export async function inspectSvga(movie, fileSize) {
   const height = Math.round(params.viewBoxHeight || 0);
   const imagesMap = movie.images || {};
   const audioKeys = new Set((movie.audios || []).map((a) => a.audioKey).filter(Boolean));
+  const referencedKeys = new Set();
+  for (const sp of movie.sprites || []) {
+    if (sp.imageKey) referencedKeys.add(sp.imageKey);
+    if (sp.matteKey) referencedKeys.add(sp.matteKey);
+  }
   const imageKeys = Object.keys(imagesMap).filter((k) => !audioKeys.has(k));
 
   let totalBitmapBytes = 0;
+  let orphanCount = 0;
   const imageDetails = [];
   for (const key of imageKeys) {
     const bytes = imagesMap[key];
     if (!(bytes instanceof Uint8Array)) continue;
+    const referenced = referencedKeys.has(key);
+    if (!referenced) orphanCount++;
     try {
       const dim = await getImageDimensions(bytes);
       const memBytes = dim.width * dim.height * 4;
@@ -106,6 +114,7 @@ export async function inspectSvga(movie, fileSize) {
         mime: dim.mime,
         fileBytes: bytes.byteLength,
         memBytes,
+        referenced,
       });
     } catch {
       imageDetails.push({
@@ -115,9 +124,11 @@ export async function inspectSvga(movie, fileSize) {
         mime: "unknown",
         fileBytes: bytes.byteLength,
         memBytes: 0,
+        referenced,
       });
     }
   }
+  imageDetails.sort((a, b) => b.memBytes - a.memBytes || b.fileBytes - a.fileBytes);
 
   const warnings = [];
   if (fps > 60) {
@@ -144,6 +155,7 @@ export async function inspectSvga(movie, fileSize) {
     spriteCount: (movie.sprites || []).length,
     audioCount: (movie.audios || []).length,
     imageCount: imageDetails.length,
+    orphanCount,
     fileSize,
     estMemBytes: totalBitmapBytes,
     estMemMb,
