@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221j";
-import { optimizeSvga } from "./optimizer.js?v=20261221j";
-import { DualSvgaPlayer } from "./player.js?v=20261221j";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221k";
+import { optimizeSvga } from "./optimizer.js?v=20261221k";
+import { DualSvgaPlayer } from "./player.js?v=20261221k";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -8,7 +8,7 @@ const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="curren
 const I18N = {
   zh: {
     title: "SVGA Slim",
-    subtitle: "纯前端本地处理 · 降帧降功耗 · 缩图降内存 · 可选 WebP",
+    subtitle: "纯前端本地处理 · 降帧降功耗 · 缩图降内存 · 8-bit PNG 量化",
     lblReupload: "选择文件",
     lblReuploadFolder: "选择文件夹",
     btnPickFiles: "选择 .svga 文件",
@@ -49,10 +49,6 @@ const I18N = {
     ratioOff: "不限 (仅 2048px 硬件封顶)",
     lblPngQuant: "8-bit PNG 量化压缩 (TinyPNG 原理，全端兼容)",
     pngQuantNote: "输出标准 PNG，Android / iOS / Safari 100% 原生可播，无黑屏风险。",
-    lblWebp: "启用 WebP 有损压缩（进阶）",
-    webpUnsupportedBrowser: "当前浏览器不支持原生 WebP 编码，已自动启用 WASM 编码器（首次加载需几秒）。",
-    webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
-    lblQuality: "质量",
     lblPruneOrphans: "清理孤立未引用图片",
     pruneOrphansNote: "仅移除不被任何 Sprite 引用的废图；被图层引用的动态替换图不会被删除。",
     btnApply: "应用优化并对比",
@@ -111,7 +107,7 @@ const I18N = {
   },
   en: {
     title: "SVGA Slim",
-    subtitle: "100% Client-Side · FPS Downsampling · Resolution Scaling · Optional WebP",
+    subtitle: "100% Client-Side · FPS Downsampling · Resolution Scaling · PNG Quantization",
     lblReupload: "Open Files",
     lblReuploadFolder: "Open Folder",
     btnPickFiles: "Select .svga Files",
@@ -152,10 +148,6 @@ const I18N = {
     ratioOff: "Unlimited (2048px HW cap only)",
     lblPngQuant: "8-bit PNG Quantization (TinyPNG style, 100% safe)",
     pngQuantNote: "Outputs standard PNG with full Android/iOS/Safari compatibility.",
-    lblWebp: "Enable Lossy WebP Compression (Advanced)",
-    webpUnsupportedBrowser: "Browser lacks native WebP encoding; using WASM WebP encoder fallback.",
-    webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
-    lblQuality: "Quality",
     lblPruneOrphans: "Prune orphan unreferenced images",
     pruneOrphansNote: "Only removes images not referenced by any Sprite. Dynamic placeholder keys remain intact.",
     btnApply: "Optimize & Compare",
@@ -304,7 +296,7 @@ function applyI18n() {
     "logModalTitle", "logModalHint", "btnUploadLogFile", "btnScanLog",
     "colLogUrl", "colLogHits", "colLogStatus", "btnDownloadCurlScript",
     "dropTitle", "dropHint", "secOpt", "lblFps",
-    "lblScale", "lblMaxCanvasRatio", "lblPngQuant", "pngQuantNote", "lblWebp", "webpNote", "lblQuality",
+    "lblScale", "lblMaxCanvasRatio", "lblPngQuant", "pngQuantNote",
     "lblPruneOrphans", "pruneOrphansNote",
     "btnApply", "btnDownloadSingle", "btnCopyReport", "btnBatchZip",
     "origLabel", "optLabel", "assetsTitle",
@@ -352,15 +344,13 @@ function getOptions() {
   const scaleRatio = Number(document.getElementById("scaleSelect").value);
   const maxCanvasRatio = Number(document.getElementById("maxCanvasRatioSelect").value) || 0;
   const usePngQuant = document.getElementById("pngQuantCheck").checked;
-  const useWebp = document.getElementById("webpCheck").checked;
-  const webpQuality = Number(document.getElementById("webpQuality").value) / 100;
   const pruneOrphans = document.getElementById("pruneOrphansCheck").checked;
   const item = loadedFiles[activeIndex];
   const protectedKeys = item?.protectedKeys || new Set();
-  return { targetFps, scaleRatio, maxCanvasRatio, usePngQuant, useWebp, webpQuality, pruneOrphans, protectedKeys };
+  return { targetFps, scaleRatio, maxCanvasRatio, usePngQuant, pruneOrphans, protectedKeys };
 }
 
-const PREFS_KEY = "svga_slim_prefs_v5";
+const PREFS_KEY = "svga_slim_prefs_v6";
 
 function savePrefs() {
   try {
@@ -370,8 +360,6 @@ function savePrefs() {
       scaleSelect: document.getElementById("scaleSelect").value,
       maxCanvasRatioSelect: document.getElementById("maxCanvasRatioSelect").value,
       pngQuantCheck: document.getElementById("pngQuantCheck").checked,
-      webpCheck: document.getElementById("webpCheck").checked,
-      webpQuality: document.getElementById("webpQuality").value,
       pruneOrphansCheck: document.getElementById("pruneOrphansCheck").checked,
       thFps: document.getElementById("thFps").value,
       thMem: document.getElementById("thMem").value,
@@ -397,7 +385,6 @@ function loadPrefs() {
     setVal("fpsCustom", prefs.fpsCustom);
     setVal("scaleSelect", prefs.scaleSelect);
     setVal("maxCanvasRatioSelect", prefs.maxCanvasRatioSelect);
-    setVal("webpQuality", prefs.webpQuality);
     setVal("thFps", prefs.thFps);
     setVal("thMem", prefs.thMem);
     setVal("thSize", prefs.thSize);
@@ -405,28 +392,13 @@ function loadPrefs() {
     if (typeof prefs.pngQuantCheck === "boolean") {
       document.getElementById("pngQuantCheck").checked = prefs.pngQuantCheck;
     }
-    if (typeof prefs.webpCheck === "boolean") {
-      document.getElementById("webpCheck").checked = prefs.webpCheck;
-    }
     if (typeof prefs.pruneOrphansCheck === "boolean") {
       document.getElementById("pruneOrphansCheck").checked = prefs.pruneOrphansCheck;
     }
     document.getElementById("fpsCustom").classList.toggle("hidden", document.getElementById("fpsSelect").value !== "-1");
-    document.getElementById("webpQualityRow").classList.toggle("hidden", !document.getElementById("webpCheck").checked);
-    document.getElementById("webpQualityVal").textContent = `${document.getElementById("webpQuality").value}%`;
   } catch {
     // ignore invalid stored prefs
   }
-}
-
-let _supportsWebpEncode = null;
-function checkWebpEncodeSupport() {
-  if (_supportsWebpEncode !== null) return _supportsWebpEncode;
-  const c = document.createElement("canvas");
-  c.width = 1;
-  c.height = 1;
-  _supportsWebpEncode = c.toDataURL("image/webp").startsWith("data:image/webp");
-  return _supportsWebpEncode;
 }
 
 function syncOptionsToThresholds() {
@@ -520,8 +492,6 @@ function getOptionsSignature(opts) {
     scaleRatio: opts.scaleRatio,
     maxCanvasRatio: opts.maxCanvasRatio,
     usePngQuant: opts.usePngQuant,
-    useWebp: opts.useWebp,
-    webpQuality: opts.webpQuality,
     pruneOrphans: opts.pruneOrphans,
   });
 }
@@ -551,8 +521,7 @@ function canOptimizeItem(item, opts) {
     if (img.width <= 0 || img.height <= 0) continue;
     if (opts.scaleRatio > 0 && opts.scaleRatio < 1 && (img.width > 1 || img.height > 1)) return true;
     if (Math.max(img.width, img.height) > effectiveMaxDim) return true;
-    if (opts.useWebp && img.mime !== "image/webp" && img.mime !== "unknown") return true;
-    if (!opts.useWebp && opts.usePngQuant && img.mime === "image/png") return true;
+    if (opts.usePngQuant && img.mime === "image/png") return true;
   }
   return false;
 }
@@ -1327,24 +1296,6 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("pruneOrphansCheck").onchange = () => {
     savePrefs();
     renderBatchTable();
-    if (loadedFiles.length > 0) runOptimizeAndCompare();
-    evaluateOptimizableItems();
-  };
-  document.getElementById("webpCheck").onchange = (e) => {
-    document.getElementById("webpQualityRow").classList.toggle("hidden", !e.target.checked);
-    if (e.target.checked && !checkWebpEncodeSupport()) {
-      showToast(t("webpUnsupportedBrowser"), "ok");
-    }
-    savePrefs();
-    renderBatchTable();
-    if (loadedFiles.length > 0) runOptimizeAndCompare();
-    evaluateOptimizableItems();
-  };
-  document.getElementById("webpQuality").oninput = (e) => {
-    document.getElementById("webpQualityVal").textContent = `${e.target.value}%`;
-  };
-  document.getElementById("webpQuality").onchange = () => {
-    savePrefs();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
     evaluateOptimizableItems();
   };

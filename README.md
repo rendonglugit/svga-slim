@@ -14,8 +14,8 @@ A 100% client-side, zero-install web workbench to inspect, downsample, scale, an
    Resamples animations exceeding your FPS cap (e.g., 60fps -> 24/30fps) while preserving total duration, endpoints, and sudden alpha transitions, with automatic audio frame alignment. Animations already at or below the cap are left untouched.
 2. **Canvas-Ratio Scaling + Transform Compensation (Lower Runtime Memory)**
    Scales embedded images down by scale ratio (`1.0x / 0.75x / 0.5x`) and caps textures relative to the SVGA `viewBox` canvas (`≤ 3.0x / 2.0x / 1.5x / 1.0x`, plus a built-in `2048px` hardware texture ceiling), automatically compensating `SpriteEntity` transform matrices so visual size and alignment remain pixel-accurate.
-3. **8-bit PNG Quantization (Default, 100% Cross-Platform Safe) & Optional WebP**
-   Uses `UPNG.js` (TinyPNG-style 8-bit palette PNG quantization) by default—shrinking file size while staying 100% compatible with Android, iOS, Safari, and Web players. Also provides an optional lossy WebP toggle (with `@jsquash/webp` WASM fallback for Safari).
+3. **8-bit PNG Quantization (Default, 100% Cross-Platform Safe)**
+   Uses `UPNG.js` (TinyPNG-style 8-bit palette PNG quantization) by default—shrinking file size while staying 100% compatible with Android, iOS, Safari, and Web players with zero format-compatibility risks.
 4. **Embedded Asset Top-RAM Ranking & Dynamic Key Protection**
    Inspect embedded images sorted by decoded RAM usage, identify unreferenced orphan images (with an optional prune toggle), and mark specific `imageKey`s as **Protected** so runtime-replaced placeholders (`setImage`) are never resized or re-encoded.
 5. **Smart Triage Queue & Verified Positive Optimization**

@@ -1,30 +1,11 @@
 /**
  * SVGA Optimization Engine:
  * 1. FPS resampling with first/last & alpha-transition frame preservation
- * 2. Image downscaling (scale ratio + max dimension cap) with Sprite transform compensation
- * 3. Optional lossy WebP compression
+ * 2. Image downscaling (scale ratio + viewBox canvas ratio cap) with Sprite transform compensation
+ * 3. Cross-platform 8-bit PNG quantization (UPNG.js)
  */
 
-import { detectImageMime } from "./codec.js?v=20261221j";
-
-let _nativeWebpSupport = null;
-function supportsNativeWebpEncode() {
-  if (_nativeWebpSupport !== null) return _nativeWebpSupport;
-  const c = document.createElement("canvas");
-  c.width = 1;
-  c.height = 1;
-  _nativeWebpSupport = c.toDataURL("image/webp").startsWith("data:image/webp");
-  return _nativeWebpSupport;
-}
-
-let _wasmWebpEncodePromise = null;
-function getWasmWebpEncoder() {
-  if (!_wasmWebpEncodePromise) {
-    _wasmWebpEncodePromise = import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.4.0/encode.js/+esm")
-      .then((mod) => mod.default || mod.encode);
-  }
-  return _wasmWebpEncodePromise;
-}
+import { detectImageMime } from "./codec.js?v=20261221k";
 
 function cloneMovieShallow(movie) {
   return {
@@ -115,7 +96,7 @@ export function buildResampledIndices(movie, targetFps) {
   return indices;
 }
 
-async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, useWebp, webpQuality }) {
+async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant }) {
   const mime = detectImageMime(bytes);
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -153,10 +134,9 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, use
   const actualScaleY = targetH / origH;
 
   const needsResize = targetW !== origW || targetH !== origH;
-  const needsWebp = useWebp && mime !== "image/webp";
-  const needsPngQuant = !useWebp && usePngQuant && mime === "image/png" && typeof window !== "undefined" && typeof window.UPNG?.encode === "function";
+  const needsPngQuant = usePngQuant && mime === "image/png" && typeof window !== "undefined" && typeof window.UPNG?.encode === "function";
 
-  if (!needsResize && !needsWebp && !needsPngQuant) {
+  if (!needsResize && !needsPngQuant) {
     return { bytes, scaleX: 1, scaleY: 1 };
   }
 
@@ -168,18 +148,9 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, use
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
-  const outMime = useWebp ? "image/webp" : mime === "image/jpeg" ? "image/jpeg" : "image/png";
+  const outMime = mime === "image/jpeg" ? "image/jpeg" : "image/png";
   let outBuf = null;
-  if (outMime === "image/webp" && !supportsNativeWebpEncode()) {
-    try {
-      const encodeWebp = await getWasmWebpEncoder();
-      const imageData = ctx.getImageData(0, 0, targetW, targetH);
-      const ab = await encodeWebp(imageData, { quality: Math.round((webpQuality || 0.78) * 100) });
-      outBuf = new Uint8Array(ab);
-    } catch {
-      outBuf = null;
-    }
-  } else if (outMime === "image/png" && usePngQuant && typeof window !== "undefined" && typeof window.UPNG?.encode === "function") {
+  if (outMime === "image/png" && usePngQuant && typeof window !== "undefined" && typeof window.UPNG?.encode === "function") {
     try {
       const imageData = ctx.getImageData(0, 0, targetW, targetH);
       const quantAb = window.UPNG.encode([imageData.data.buffer], targetW, targetH, 256);
@@ -190,9 +161,8 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, use
   }
 
   if (!outBuf) {
-    const quality = outMime === "image/png" ? undefined : webpQuality;
-    const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, quality));
-    if (outBlob && (outMime !== "image/webp" || outBlob.type === "image/webp")) {
+    const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime));
+    if (outBlob) {
       outBuf = new Uint8Array(await outBlob.arrayBuffer());
     }
   }
@@ -201,7 +171,7 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, use
     return { bytes, scaleX: 1, scaleY: 1 };
   }
 
-  // Only keep smaller output if only WebP conversion happened without resize
+  // Only keep smaller output if quantization happened without resize
   if (!needsResize && outBuf.byteLength >= bytes.byteLength) {
     return { bytes, scaleX: 1, scaleY: 1 };
   }
@@ -240,8 +210,6 @@ export async function optimizeSvga(movie, options) {
     maxCanvasRatio = 2.0,
     maxDim = 0,
     usePngQuant = true,
-    useWebp = false,
-    webpQuality = 0.78,
     pruneOrphans = false,
     protectedKeys = new Set(),
   } = options;
@@ -347,8 +315,6 @@ export async function optimizeSvga(movie, options) {
       scaleRatio,
       maxDim: effectiveMaxDim,
       usePngQuant,
-      useWebp,
-      webpQuality,
     });
     out.images[key] = res.bytes;
     if (res.scaleX !== 1 || res.scaleY !== 1) {
