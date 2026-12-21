@@ -83,15 +83,17 @@ export const DEFAULT_THRESHOLDS = {
   maxFps: 30,
   maxMemMb: 30,
   maxSizeKb: 500,
-  maxImgDim: 2048,
+  maxCanvasRatio: 2.0,
 };
+
+const HARDWARE_TEXTURE_LIMIT_PX = 2048;
 
 export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
   const {
     maxFps = 30,
     maxMemMb = 30,
     maxSizeKb = 500,
-    maxImgDim = 1080,
+    maxCanvasRatio = 2.0,
   } = thresholds;
   const warnings = [];
   const { fps = 0, estMemMb = 0, fileSize = 0, maxImgDim: imgMax = 0, viewBoxMax = 0 } = metrics;
@@ -109,13 +111,13 @@ export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
     const level = sizeKb > maxSizeKb * 2 ? "high" : "warn";
     warnings.push({ level, code: "SIZE_HIGH", value: Math.round(sizeKb), limit: maxSizeKb });
   }
-  if (maxImgDim > 0 && imgMax > maxImgDim) {
-    warnings.push({ level: "warn", code: "IMG_OVERSIZE", value: imgMax, limit: maxImgDim });
-  }
-  if (viewBoxMax > 0 && imgMax > viewBoxMax) {
+  if (viewBoxMax > 0 && maxCanvasRatio > 0 && imgMax > viewBoxMax * maxCanvasRatio) {
     const ratio = (imgMax / viewBoxMax).toFixed(1);
-    const level = imgMax > viewBoxMax * 2 ? "high" : "warn";
+    const level = imgMax > viewBoxMax * Math.max(3.0, maxCanvasRatio * 1.5) ? "high" : "warn";
     warnings.push({ level, code: "IMG_GT_CANVAS", value: imgMax, limit: viewBoxMax, ratio });
+  }
+  if (imgMax > HARDWARE_TEXTURE_LIMIT_PX) {
+    warnings.push({ level: "high", code: "IMG_OVERSIZE", value: imgMax, limit: HARDWARE_TEXTURE_LIMIT_PX });
   }
 
   let severity = 0;

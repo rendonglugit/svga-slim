@@ -90,13 +90,13 @@ const I18N = {
     lblThFps: "FPS 上限 (0=不限)",
     lblThMem: "内存上限 (MB)",
     lblThSize: "体积上限 (KB)",
-    lblThDim: "纹理硬上限 (px)",
+    lblThRatio: "贴图超画布倍率 (0=不限)",
     emptyIssues: "所有文件均符合当前基线要求",
     err1x: "暂不支持 SVGA 1.x (ZIP+JSON) 格式，请使用 SVGA 2.0 文件。",
     warnFpsHigh: (v, l) => `帧率超标 (${v} > ${l}fps)`,
     warnMem: (v, l) => `内存超标 (${v} > ${l}MB)`,
     warnSize: (v, l) => `体积超标 (${v} > ${l}KB)`,
-    warnImg: (v, l) => `内嵌贴图过大 (${v} > ${l}px)`,
+    warnImg: (v, l) => `超硬件纹理红线 (${v} > ${l}px)`,
     warnImgGtCanvas: (v, l, r) => `贴图超画布 (${v} > ${l}px · ${r}x)`,
     okHealth: "指标健康",
   },
@@ -184,13 +184,13 @@ const I18N = {
     lblThFps: "Max FPS (0=off)",
     lblThMem: "Max RAM (MB)",
     lblThSize: "Max Size (KB)",
-    lblThDim: "Texture Hard Limit (px)",
+    lblThRatio: "Max Texture/Canvas Ratio",
     emptyIssues: "All files meet the current thresholds",
     err1x: "SVGA 1.x (ZIP+JSON) is not supported yet. Please use SVGA 2.0.",
     warnFpsHigh: (v, l) => `High FPS (${v} > ${l}fps)`,
     warnMem: (v, l) => `High RAM (${v} > ${l}MB)`,
     warnSize: (v, l) => `Large Size (${v} > ${l}KB)`,
-    warnImg: (v, l) => `Oversized texture (${v} > ${l}px)`,
+    warnImg: (v, l) => `Exceeds 2048px limit (${v} > ${l}px)`,
     warnImgGtCanvas: (v, l, r) => `Texture > canvas (${v} > ${l}px · ${r}x)`,
     okHealth: "Healthy",
   },
@@ -291,7 +291,7 @@ function applyI18n() {
     "btnApply", "btnDownloadSingle", "btnCopyReport", "btnBatchZip",
     "origLabel", "optLabel", "assetsTitle",
     "colAssetPreview", "colAssetKey", "colAssetDim", "colAssetMem", "colAssetSize", "colAssetProtect",
-    "batchTitle", "btnCopyIssues", "lblThresholds", "lblThFps", "lblThMem", "lblThSize", "lblThDim",
+    "batchTitle", "btnCopyIssues", "lblThresholds", "lblThFps", "lblThMem", "lblThSize", "lblThRatio",
     "colFile", "colFps", "colRes", "colMem", "colSize", "colStatus"
   ];
   for (const id of textIds) {
@@ -337,7 +337,7 @@ function getOptions() {
   return { targetFps, scaleRatio, maxDim, useWebp, webpQuality, pruneOrphans, protectedKeys };
 }
 
-const PREFS_KEY = "svga_slim_prefs_v2";
+const PREFS_KEY = "svga_slim_prefs_v3";
 
 function savePrefs() {
   try {
@@ -352,7 +352,7 @@ function savePrefs() {
       thFps: document.getElementById("thFps").value,
       thMem: document.getElementById("thMem").value,
       thSize: document.getElementById("thSize").value,
-      thDim: document.getElementById("thDim").value,
+      thRatio: document.getElementById("thRatio").value,
     };
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {
@@ -377,7 +377,7 @@ function loadPrefs() {
     setVal("thFps", prefs.thFps);
     setVal("thMem", prefs.thMem);
     setVal("thSize", prefs.thSize);
-    setVal("thDim", prefs.thDim);
+    setVal("thRatio", prefs.thRatio);
     if (typeof prefs.webpCheck === "boolean") {
       document.getElementById("webpCheck").checked = prefs.webpCheck;
     }
@@ -405,20 +405,20 @@ function getThresholds() {
   const thFps = document.getElementById("thFps");
   const thMem = document.getElementById("thMem");
   const thSize = document.getElementById("thSize");
-  const thDim = document.getElementById("thDim");
+  const thRatio = document.getElementById("thRatio");
   if (!thFps) return { ...DEFAULT_THRESHOLDS };
   return {
     maxFps: Math.max(0, Number(thFps.value) || 0),
     maxMemMb: Math.max(0, Number(thMem.value) || 0),
     maxSizeKb: Math.max(0, Number(thSize.value) || 0),
-    maxImgDim: Math.max(0, Number(thDim.value) || 0),
+    maxCanvasRatio: Math.max(0, Number(thRatio.value) || 0),
   };
 }
 
 function updateThresholdsPreview(th) {
   const el = document.getElementById("thresholdsPreview");
   if (!el) return;
-  el.textContent = `FPS≤${th.maxFps || "∞"} · RAM≤${th.maxMemMb || "∞"}MB · Size≤${th.maxSizeKb || "∞"}KB · Img≤${th.maxImgDim || "∞"}px`;
+  el.textContent = `FPS≤${th.maxFps || "∞"} · RAM≤${th.maxMemMb || "∞"}MB · Size≤${th.maxSizeKb || "∞"}KB · ≤${th.maxCanvasRatio || "∞"}x画布 (≤2048px)`;
 }
 
 function regradeLoadedFiles() {
@@ -1233,7 +1233,7 @@ window.addEventListener("DOMContentLoaded", () => {
     renderBatchTable();
   };
 
-  for (const id of ["thFps", "thMem", "thSize", "thDim"]) {
+  for (const id of ["thFps", "thMem", "thSize", "thRatio"]) {
     document.getElementById(id).oninput = () => {
       savePrefs();
       regradeLoadedFiles();
