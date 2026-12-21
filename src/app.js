@@ -90,7 +90,7 @@ const I18N = {
     lblThFps: "FPS 上限 (0=不限)",
     lblThMem: "内存上限 (MB)",
     lblThSize: "体积上限 (KB)",
-    lblThDim: "内嵌贴图边长 (px)",
+    lblThDim: "纹理硬上限 (px)",
     emptyIssues: "所有文件均符合当前基线要求",
     err1x: "暂不支持 SVGA 1.x (ZIP+JSON) 格式，请使用 SVGA 2.0 文件。",
     warnFpsHigh: (v, l) => `帧率超标 (${v} > ${l}fps)`,
@@ -184,7 +184,7 @@ const I18N = {
     lblThFps: "Max FPS (0=off)",
     lblThMem: "Max RAM (MB)",
     lblThSize: "Max Size (KB)",
-    lblThDim: "Max Texture Dim (px)",
+    lblThDim: "Texture Hard Limit (px)",
     emptyIssues: "All files meet the current thresholds",
     err1x: "SVGA 1.x (ZIP+JSON) is not supported yet. Please use SVGA 2.0.",
     warnFpsHigh: (v, l) => `High FPS (${v} > ${l}fps)`,
@@ -337,7 +337,7 @@ function getOptions() {
   return { targetFps, scaleRatio, maxDim, useWebp, webpQuality, pruneOrphans, protectedKeys };
 }
 
-const PREFS_KEY = "svga_slim_prefs_v1";
+const PREFS_KEY = "svga_slim_prefs_v2";
 
 function savePrefs() {
   try {
@@ -392,13 +392,10 @@ function loadPrefs() {
   }
 }
 
-function syncOptionsToThresholds() {
-  const { targetFps, maxDim } = getOptions();
+function syncFpsToThreshold() {
+  const { targetFps } = getOptions();
   if (targetFps > 0) {
     document.getElementById("thFps").value = String(targetFps);
-  }
-  if (maxDim > 0) {
-    document.getElementById("thDim").value = String(maxDim);
   }
   savePrefs();
   regradeLoadedFiles();
@@ -1124,10 +1121,10 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("fpsSelect").onchange = (e) => {
     document.getElementById("fpsCustom").classList.toggle("hidden", e.target.value !== "-1");
-    syncOptionsToThresholds();
+    syncFpsToThreshold();
   };
-  document.getElementById("fpsCustom").oninput = syncOptionsToThresholds;
-  document.getElementById("maxDimInput").oninput = syncOptionsToThresholds;
+  document.getElementById("fpsCustom").oninput = syncFpsToThreshold;
+  document.getElementById("maxDimInput").oninput = savePrefs;
   document.getElementById("scaleSelect").onchange = savePrefs;
   document.getElementById("pruneOrphansCheck").onchange = savePrefs;
   document.getElementById("webpCheck").onchange = (e) => {

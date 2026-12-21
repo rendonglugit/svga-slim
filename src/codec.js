@@ -83,7 +83,7 @@ export const DEFAULT_THRESHOLDS = {
   maxFps: 30,
   maxMemMb: 30,
   maxSizeKb: 500,
-  maxImgDim: 1080,
+  maxImgDim: 2048,
 };
 
 export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
