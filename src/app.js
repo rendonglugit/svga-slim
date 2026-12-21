@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221e";
-import { optimizeSvga } from "./optimizer.js?v=20261221e";
-import { DualSvgaPlayer } from "./player.js?v=20261221e";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221f";
+import { optimizeSvga } from "./optimizer.js?v=20261221f";
+import { DualSvgaPlayer } from "./player.js?v=20261221f";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -518,10 +518,9 @@ function getOptionsSignature(opts) {
 
 function isPositiveOptimization(origReport, optReport) {
   const sizeReduced = optReport.fileSize < origReport.fileSize;
-  const sizeNotBloated = optReport.fileSize <= origReport.fileSize;
   const memReduced = optReport.estMemBytes < origReport.estMemBytes;
   const fpsReduced = optReport.fps < origReport.fps;
-  return sizeNotBloated && (sizeReduced || memReduced || fpsReduced);
+  return sizeReduced || memReduced || fpsReduced;
 }
 
 function canOptimizeItem(item, opts) {
@@ -716,6 +715,22 @@ function renderBatchTable() {
         b.textContent = formatWarningShort(w);
         b.title = formatWarningText(w);
         statusCell.appendChild(b);
+      }
+      if (item.optCache && item.optCache.sig === sig && item.optCache.optReport) {
+        const oR = item.optCache.optReport;
+        const memPct = r.estMemBytes > 0 ? Math.round(((oR.estMemBytes - r.estMemBytes) / r.estMemBytes) * 100) : 0;
+        const sizePct = r.fileSize > 0 ? Math.round(((oR.fileSize - r.fileSize) / r.fileSize) * 100) : 0;
+        const parts = [];
+        if (oR.fps < r.fps) parts.push(`${oR.fps}fps`);
+        if (memPct !== 0) parts.push(`${memPct > 0 ? "+" : ""}${memPct}% RAM`);
+        if (sizePct !== 0) parts.push(`${sizePct > 0 ? "+" : ""}${sizePct}% Size`);
+        if (parts.length) {
+          const dSpan = document.createElement("span");
+          dSpan.className = "note mono";
+          dSpan.style.marginLeft = "4px";
+          dSpan.textContent = `→ ${parts.join(" · ")}`;
+          statusCell.appendChild(dSpan);
+        }
       }
     }
     tr.appendChild(statusCell);
