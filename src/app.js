@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221c";
-import { optimizeSvga } from "./optimizer.js?v=20261221c";
-import { DualSvgaPlayer } from "./player.js?v=20261221c";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221d";
+import { optimizeSvga } from "./optimizer.js?v=20261221d";
+import { DualSvgaPlayer } from "./player.js?v=20261221d";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -504,7 +504,7 @@ function renderWarnings(report) {
 
 function canOptimizeItem(item, opts) {
   const r = item.report;
-  if (!r) return false;
+  if (!r || (r.severity || 0) === 0) return false;
   if (opts.targetFps > 0 && r.fps > opts.targetFps && r.frames > 2) return true;
   if (opts.pruneOrphans && (r.orphanCount || 0) > 0) return true;
 
