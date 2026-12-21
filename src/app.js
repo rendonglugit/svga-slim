@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221f";
-import { optimizeSvga } from "./optimizer.js?v=20261221f";
-import { DualSvgaPlayer } from "./player.js?v=20261221f";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221g";
+import { optimizeSvga } from "./optimizer.js?v=20261221g";
+import { DualSvgaPlayer } from "./player.js?v=20261221g";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -48,7 +48,7 @@ const I18N = {
     ratio1x: "≤ 1.0x 画布 (严格1:1)",
     ratioOff: "不限 (仅 2048px 硬件封顶)",
     lblWebp: "启用 WebP 有损压缩",
-    webpUnsupportedBrowser: "当前浏览器（如 Safari）不支持 WebP 编码，请换用 Chrome / Edge 以启用 WebP 压缩。",
+    webpUnsupportedBrowser: "当前浏览器不支持原生 WebP 编码，已自动启用 WASM 编码器（首次加载需几秒）。",
     webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
     lblQuality: "质量",
     lblPruneOrphans: "清理孤立未引用图片",
@@ -149,7 +149,7 @@ const I18N = {
     ratio1x: "≤ 1.0x Canvas (Strict 1:1)",
     ratioOff: "Unlimited (2048px HW cap only)",
     lblWebp: "Enable Lossy WebP Compression",
-    webpUnsupportedBrowser: "Current browser (e.g. Safari) cannot encode WebP. Use Chrome or Edge for WebP compression.",
+    webpUnsupportedBrowser: "Browser lacks native WebP encoding; using WASM WebP encoder fallback.",
     webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
     lblQuality: "Quality",
     lblPruneOrphans: "Prune orphan unreferenced images",
@@ -1316,7 +1316,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("webpCheck").onchange = (e) => {
     document.getElementById("webpQualityRow").classList.toggle("hidden", !e.target.checked);
     if (e.target.checked && !checkWebpEncodeSupport()) {
-      showToast(t("webpUnsupportedBrowser"));
+      showToast(t("webpUnsupportedBrowser"), "ok");
     }
     savePrefs();
     renderBatchTable();

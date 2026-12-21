@@ -5,7 +5,26 @@
  * 3. Optional lossy WebP compression
  */
 
-import { detectImageMime } from "./codec.js?v=20261221b";
+import { detectImageMime } from "./codec.js?v=20261221g";
+
+let _nativeWebpSupport = null;
+function supportsNativeWebpEncode() {
+  if (_nativeWebpSupport !== null) return _nativeWebpSupport;
+  const c = document.createElement("canvas");
+  c.width = 1;
+  c.height = 1;
+  _nativeWebpSupport = c.toDataURL("image/webp").startsWith("data:image/webp");
+  return _nativeWebpSupport;
+}
+
+let _wasmWebpEncodePromise = null;
+function getWasmWebpEncoder() {
+  if (!_wasmWebpEncodePromise) {
+    _wasmWebpEncodePromise = import("https://cdn.jsdelivr.net/npm/@jsquash/webp@1.4.0/encode.js/+esm")
+      .then((mod) => mod.default || mod.encode);
+  }
+  return _wasmWebpEncodePromise;
+}
 
 function cloneMovieShallow(movie) {
   return {
@@ -149,12 +168,27 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, useWebp, webpQua
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
   const outMime = useWebp ? "image/webp" : mime === "image/jpeg" ? "image/jpeg" : "image/png";
-  const quality = outMime === "image/png" ? undefined : webpQuality;
-  const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, quality));
-  if (!outBlob || (outMime === "image/webp" && outBlob.type !== "image/webp" && !needsResize)) {
+  let outBuf = null;
+  if (outMime === "image/webp" && !supportsNativeWebpEncode()) {
+    try {
+      const encodeWebp = await getWasmWebpEncoder();
+      const imageData = ctx.getImageData(0, 0, targetW, targetH);
+      const ab = await encodeWebp(imageData, { quality: Math.round((webpQuality || 0.78) * 100) });
+      outBuf = new Uint8Array(ab);
+    } catch {
+      outBuf = null;
+    }
+  } else {
+    const quality = outMime === "image/png" ? undefined : webpQuality;
+    const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, quality));
+    if (outBlob && (outMime !== "image/webp" || outBlob.type === "image/webp")) {
+      outBuf = new Uint8Array(await outBlob.arrayBuffer());
+    }
+  }
+
+  if (!outBuf) {
     return { bytes, scaleX: 1, scaleY: 1 };
   }
-  const outBuf = new Uint8Array(await outBlob.arrayBuffer());
 
   // Only keep smaller output if only WebP conversion happened without resize
   if (!needsResize && outBuf.byteLength >= bytes.byteLength) {
