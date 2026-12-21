@@ -11,7 +11,7 @@ A 100% client-side, zero-install web workbench to inspect, downsample, scale, an
 ## Key Features
 
 1. **Max FPS Cap (Downsample Only)**
-   Resamples animations exceeding your FPS cap (e.g., 60fps -> 24/30fps) while preserving total duration, endpoints, and sudden alpha transitions, with automatic audio frame alignment. Animations already at or below the cap are left untouched.
+   Resamples animations exceeding your FPS cap (e.g., 60fps -> 24/30fps) only when the exact duration, endpoints, and sudden alpha transitions can be preserved, with automatic audio frame alignment. If the requested integer FPS cannot represent the exact duration or the required frames cannot be retained, the original FPS is kept and reported; other image optimizations still run. Animations already at or below the cap are left untouched.
 2. **Canvas-Ratio Scaling + Transform Compensation (Lower Runtime Memory)**
    Scales embedded images down by scale ratio (`1.0x / 0.75x / 0.5x`) and caps textures relative to the SVGA `viewBox` canvas (`≤ 3.0x / 2.0x / 1.5x / 1.0x`, plus a built-in `2048px` hardware texture ceiling), automatically compensating `SpriteEntity` transform matrices so visual size and alignment remain pixel-accurate.
 3. **8-bit PNG Quantization (Default, 100% Cross-Platform Safe)**
@@ -58,3 +58,11 @@ python3 -m http.server 8080
 ```
 
 Then open `http://localhost:8080` in your browser.
+
+## Regression Tests
+
+Run the dependency-free resampling tests with Node.js 22 or later:
+
+```bash
+node --test tests/resampling.test.mjs
+```

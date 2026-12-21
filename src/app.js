@@ -1,5 +1,5 @@
 import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221n";
-import { optimizeSvga } from "./optimizer.js?v=20261221n";
+import { optimizeSvga } from "./optimizer.js?v=20261222a";
 import { DualSvgaPlayer } from "./player.js?v=20261221n";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
@@ -40,6 +40,9 @@ const I18N = {
     secOpt: "优化参数",
     lblFps: "帧率上限 (FPS，只降不升)",
     fpsKeep: "保持原帧率",
+    fpsFallback: "已保留原帧率（无法同时满足目标帧率、精确时长和关键帧保护）",
+    fpsFallbackShort: "保留原 FPS",
+    batchFpsFallback: (n) => `已打包；${n} 个文件为保护时长或关键帧保留原帧率。`,
     fpsCustom: "自定义...",
     lblScale: "分辨率缩放（降低运行时内存）",
     lblMaxCanvasRatio: "贴图相对画布上限 (防过采样)",
@@ -140,6 +143,9 @@ const I18N = {
     secOpt: "Optimization",
     lblFps: "Max FPS Cap (Downsample Only)",
     fpsKeep: "Keep Original",
+    fpsFallback: "Original FPS retained (target FPS cannot preserve both exact duration and critical frames)",
+    fpsFallbackShort: "Original FPS kept",
+    batchFpsFallback: (n) => `ZIP ready; ${n} file(s) retained their original FPS to protect timing or critical frames.`,
     fpsCustom: "Custom...",
     lblScale: "Image Scale Ratio (Reduces RAM)",
     lblMaxCanvasRatio: "Max Texture / Canvas Ratio",
@@ -272,6 +278,10 @@ function formatDeltaBadge(origVal, newVal) {
   return `<span>(0.0%)</span>`;
 }
 
+function didKeepOriginalFps(sourceFps, outputFps, targetFps) {
+  return targetFps > 0 && sourceFps > targetFps && outputFps === sourceFps;
+}
+
 function renderStats() {
   const item = loadedFiles[activeIndex];
   if (!item || !lastOptReport) return;
@@ -287,6 +297,7 @@ function renderStats() {
     <span>${optR.fps} fps · ${optR.frames}f · ${optR.duration.toFixed(2)}s</span>
     <span>${t("statSize")}: <b>${formatBytes(optR.fileSize)}</b> ${formatDeltaBadge(origR.fileSize, optR.fileSize)}</span>
     <span>${t("statMem")}: <b>${optR.estMemMb.toFixed(1)} MB</b> ${formatDeltaBadge(origR.estMemBytes, optR.estMemBytes)}</span>
+    ${optR.fpsFallback ? `<span class="note">${t("fpsFallback")}</span>` : ""}
   `;
 }
 
@@ -572,6 +583,7 @@ async function evaluateOptimizableItems() {
       });
       const optBytes = await encodeSvga(optMovie);
       const optReport = await inspectSvga(optMovie, optBytes.byteLength, getThresholds());
+      optReport.fpsFallback = didKeepOriginalFps(item.report.fps, optReport.fps, opts.targetFps);
       const isPositive = isPositiveOptimization(item.report, optReport);
       item.optCache = {
         sig,
@@ -713,6 +725,13 @@ function renderBatchTable() {
         if (oR.fps < r.fps) parts.push(`${oR.fps}fps`);
         if (memPct !== 0) parts.push(`${memPct > 0 ? "+" : ""}${memPct}% RAM`);
         if (sizePct !== 0) parts.push(`${sizePct > 0 ? "+" : ""}${sizePct}% Size`);
+        if (oR.fpsFallback) {
+          const fpsNote = document.createElement("span");
+          fpsNote.className = "badge warn";
+          fpsNote.textContent = t("fpsFallbackShort");
+          fpsNote.title = t("fpsFallback");
+          statusCell.appendChild(fpsNote);
+        }
         if (parts.length) {
           const dSpan = document.createElement("span");
           dSpan.className = "note mono";
@@ -858,6 +877,7 @@ async function runOptimizeAndCompare() {
     const optMovie = await optimizeSvga(item.movie, opts);
     const optBytes = await encodeSvga(optMovie);
     const optReport = await inspectSvga(optMovie, optBytes.byteLength);
+    optReport.fpsFallback = didKeepOriginalFps(item.report.fps, optReport.fps, opts.targetFps);
 
     lastOptBytes = optBytes;
     lastOptReport = optReport;
@@ -1360,9 +1380,11 @@ window.addEventListener("DOMContentLoaded", () => {
       `| Metric | Original | Optimized | Delta |`,
       `| --- | --- | --- | --- |`,
       `| FPS | ${origR.fps} fps | ${optR.fps} fps | ${optR.frames}/${origR.frames}f |`,
+      `| Duration | ${origR.duration.toFixed(3)}s | ${optR.duration.toFixed(3)}s | ${((optR.duration - origR.duration) * 1000).toFixed(1)}ms |`,
       `| File Size | ${formatBytes(origR.fileSize)} | ${formatBytes(optR.fileSize)} | ${Number(sizePct) > 0 ? "+" : ""}${sizePct}% |`,
       `| Est. RAM | ${origR.estMemMb.toFixed(2)} MB | ${optR.estMemMb.toFixed(2)} MB | ${Number(memPct) > 0 ? "+" : ""}${memPct}% |`,
       `| Assets | ${origR.imageCount} (${origR.orphanCount || 0} orphan) | ${optR.imageCount} | - |`,
+      ...(optR.fpsFallback ? ["", t("fpsFallback")] : []),
     ].join("\n");
     try {
       await navigator.clipboard.writeText(md);
@@ -1380,12 +1402,16 @@ window.addEventListener("DOMContentLoaded", () => {
       const opts = getOptions();
       const zip = new window.JSZip();
       const usedNames = new Map();
+      let fpsFallbackCount = 0;
       for (const item of items) {
         const optMovie = await optimizeSvga(item.movie, {
           ...opts,
           protectedKeys: item.protectedKeys || new Set(),
         });
         const optBytes = await encodeSvga(optMovie);
+        if (didKeepOriginalFps(item.report.fps, optMovie.params?.fps || 20, opts.targetFps)) {
+          fpsFallbackCount++;
+        }
         const relPath = item.relativePath || item.name;
         const count = usedNames.get(relPath) || 0;
         usedNames.set(relPath, count + 1);
@@ -1394,6 +1420,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
       const zipBlob = await zip.generateAsync({ type: "blob" });
       downloadBlob(zipBlob, zipName);
+      if (fpsFallbackCount) showToast(t("batchFpsFallback")(fpsFallbackCount), "ok");
     } catch (err) {
       showToast(`Batch ZIP failed: ${err.message}`);
     } finally {

@@ -27,25 +27,29 @@ function cloneMovieShallow(movie) {
 
 /**
  * Compute resampled frame indices [0..srcFrames-1] preserving duration, endpoints,
- * and sudden alpha visibility transitions.
+ * and sudden alpha visibility transitions. Returns all source indices if the
+ * requested FPS cannot preserve both the duration and required frames.
  */
 export function buildResampledIndices(movie, targetFps) {
   const srcFps = movie.params?.fps || 20;
   const srcFrames = movie.params?.frames || 0;
-  if (srcFrames <= 2 || targetFps >= srcFps) {
-    return Array.from({ length: srcFrames }, (_, i) => i);
+  const keepOriginal = () => Array.from({ length: srcFrames }, (_, i) => i);
+  if (srcFrames <= 2 || !Number.isInteger(targetFps) || targetFps <= 0 || targetFps >= srcFps) {
+    return keepOriginal();
   }
 
-  const dstFrames = Math.max(2, Math.round((srcFrames * targetFps) / srcFps));
-  if (dstFrames >= srcFrames) {
-    return Array.from({ length: srcFrames }, (_, i) => i);
+  // SVGA stores both FPS and frame count as integers. Rounding the output
+  // frame count would change the duration (especially for very short clips).
+  const dstFrames = (srcFrames * targetFps) / srcFps;
+  if (!Number.isInteger(dstFrames) || dstFrames < 2 || dstFrames >= srcFrames) {
+    return keepOriginal();
   }
 
   // Detect alpha jump frames across all sprites
   const criticalFrames = new Set([0, srcFrames - 1]);
   for (const sp of movie.sprites || []) {
     const frames = sp.frames || [];
-    for (let i = 1; i < frames.length; i++) {
+    for (let i = 1; i < Math.min(frames.length, srcFrames); i++) {
       const prevA = frames[i - 1]?.alpha ?? 0;
       const curA = frames[i]?.alpha ?? 0;
       if ((prevA === 0 && curA > 0) || (prevA > 0 && curA === 0)) {
@@ -53,6 +57,8 @@ export function buildResampledIndices(movie, targetFps) {
       }
     }
   }
+
+  if (criticalFrames.size > dstFrames) return keepOriginal();
 
   const indices = [];
   for (let i = 0; i < dstFrames; i++) {
@@ -66,7 +72,10 @@ export function buildResampledIndices(movie, targetFps) {
 
   // Snap nearest unlocked slot to unmapped critical frames
   const included = new Set(indices);
-  const lockedPositions = new Set([0, indices.length - 1]);
+  // Every critical frame already in the sample is reserved, not just endpoints.
+  const lockedPositions = new Set(
+    indices.map((idx, pos) => criticalFrames.has(idx) ? pos : -1).filter((pos) => pos !== -1)
+  );
   const maxSnapDist = Math.max(1, Math.floor(srcFrames / dstFrames));
 
   for (const crit of criticalFrames) {
@@ -92,6 +101,8 @@ export function buildResampledIndices(movie, targetFps) {
     }
   }
 
+  // A nearby unlocked slot may not exist. Never silently drop a transition.
+  if ([...criticalFrames].some((idx) => !included.has(idx))) return keepOriginal();
   indices.sort((a, b) => a - b);
   return indices;
 }
@@ -219,8 +230,12 @@ export async function optimizeSvga(movie, options) {
   const srcFrames = out.params?.frames || 0;
 
   // 1. FPS Resampling
-  if (targetFps > 0 && targetFps < srcFps && srcFrames > 2) {
-    const indices = buildResampledIndices(out, targetFps);
+  const indices = targetFps > 0 && targetFps < srcFps && srcFrames > 2
+    ? buildResampledIndices(out, targetFps)
+    : null;
+  // A full-length plan is the fallback signal. Leave FPS, frames and audio
+  // timing intact; independent image optimizations can still run below.
+  if (indices && indices.length < srcFrames) {
     out.params.fps = targetFps;
     out.params.frames = indices.length;
 
