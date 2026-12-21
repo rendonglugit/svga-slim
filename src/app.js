@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221d";
-import { optimizeSvga } from "./optimizer.js?v=20261221d";
-import { DualSvgaPlayer } from "./player.js?v=20261221d";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221e";
+import { optimizeSvga } from "./optimizer.js?v=20261221e";
+import { DualSvgaPlayer } from "./player.js?v=20261221e";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -85,7 +85,7 @@ const I18N = {
     colSize: "体积",
     colStatus: "状态",
     tabIssues: (n) => `异常 (${n})`,
-    tabOptimizable: (n) => `可优化 (${n})`,
+    tabOptimizable: (n, evaluating) => evaluating ? `可优化 (${n}…)` : `可优化 (${n})`,
     tabAll: (n) => `全部 (${n})`,
     tabOk: (n) => `健康 (${n})`,
     batchSummary: (issues, opt, ok) => `${issues} 个异常 · ${opt} 个可优化 · ${ok} 个达标`,
@@ -186,7 +186,7 @@ const I18N = {
     colSize: "Size",
     colStatus: "Health",
     tabIssues: (n) => `Issues (${n})`,
-    tabOptimizable: (n) => `Optimizable (${n})`,
+    tabOptimizable: (n, evaluating) => evaluating ? `Optimizable (${n}…)` : `Optimizable (${n})`,
     tabAll: (n) => `All (${n})`,
     tabOk: (n) => `Healthy (${n})`,
     batchSummary: (issues, opt, ok) => `${issues} issues · ${opt} optimizable · ${ok} healthy`,
@@ -502,6 +502,28 @@ function renderWarnings(report) {
   }
 }
 
+let _evalToken = 0;
+let _evaluatingOptimizable = false;
+
+function getOptionsSignature(opts) {
+  return JSON.stringify({
+    targetFps: opts.targetFps,
+    scaleRatio: opts.scaleRatio,
+    maxCanvasRatio: opts.maxCanvasRatio,
+    useWebp: opts.useWebp,
+    webpQuality: opts.webpQuality,
+    pruneOrphans: opts.pruneOrphans,
+  });
+}
+
+function isPositiveOptimization(origReport, optReport) {
+  const sizeReduced = optReport.fileSize < origReport.fileSize;
+  const sizeNotBloated = optReport.fileSize <= origReport.fileSize;
+  const memReduced = optReport.estMemBytes < origReport.estMemBytes;
+  const fpsReduced = optReport.fps < origReport.fps;
+  return sizeNotBloated && (sizeReduced || memReduced || fpsReduced);
+}
+
 function canOptimizeItem(item, opts) {
   const r = item.report;
   if (!r || (r.severity || 0) === 0) return false;
@@ -525,6 +547,70 @@ function canOptimizeItem(item, opts) {
   return false;
 }
 
+function isItemVerifiedOptimizable(item, opts, sig) {
+  if (!canOptimizeItem(item, opts)) return false;
+  if (item.optCache && item.optCache.sig === sig && item.optCache.protKeyCount === (item.protectedKeys?.size || 0)) {
+    return item.optCache.isPositive;
+  }
+  return false;
+}
+
+async function evaluateOptimizableItems() {
+  if (loadedFiles.length <= 1) return;
+  const token = ++_evalToken;
+  const opts = getOptions();
+  const sig = getOptionsSignature(opts);
+  const candidates = loadedFiles.filter((it) => {
+    if (!canOptimizeItem(it, opts)) return false;
+    const protCount = it.protectedKeys?.size || 0;
+    return !it.optCache || it.optCache.sig !== sig || it.optCache.protKeyCount !== protCount;
+  });
+
+  if (!candidates.length) {
+    _evaluatingOptimizable = false;
+    renderBatchTable();
+    return;
+  }
+
+  _evaluatingOptimizable = true;
+  renderBatchTable();
+
+  for (const item of candidates) {
+    if (token !== _evalToken) return;
+    try {
+      const optMovie = await optimizeSvga(item.movie, {
+        ...opts,
+        protectedKeys: item.protectedKeys || new Set(),
+      });
+      const optBytes = await encodeSvga(optMovie);
+      const optReport = await inspectSvga(optMovie, optBytes.byteLength, getThresholds());
+      const isPositive = isPositiveOptimization(item.report, optReport);
+      item.optCache = {
+        sig,
+        protKeyCount: item.protectedKeys?.size || 0,
+        optBytes,
+        optReport,
+        isPositive,
+      };
+    } catch {
+      item.optCache = {
+        sig,
+        protKeyCount: item.protectedKeys?.size || 0,
+        optBytes: null,
+        optReport: null,
+        isPositive: false,
+      };
+    }
+    if (token !== _evalToken) return;
+    renderBatchTable();
+  }
+
+  if (token === _evalToken) {
+    _evaluatingOptimizable = false;
+    renderBatchTable();
+  }
+}
+
 function renderBatchTable() {
   const wrap = document.getElementById("batchCard");
   const tbody = document.getElementById("batchBody");
@@ -536,17 +622,18 @@ function renderBatchTable() {
   updateThresholdsPreview(getThresholds());
 
   const opts = getOptions();
+  const sig = getOptionsSignature(opts);
   let issueCount = 0;
   let optimizableCount = 0;
   let okCount = 0;
   for (const item of loadedFiles) {
     if ((item.report.severity || 0) > 0) issueCount++;
     else okCount++;
-    if (canOptimizeItem(item, opts)) optimizableCount++;
+    if (isItemVerifiedOptimizable(item, opts, sig)) optimizableCount++;
   }
 
   document.getElementById("tabIssues").textContent = I18N[lang].tabIssues(issueCount);
-  document.getElementById("tabOptimizable").textContent = I18N[lang].tabOptimizable(optimizableCount);
+  document.getElementById("tabOptimizable").textContent = I18N[lang].tabOptimizable(optimizableCount, _evaluatingOptimizable);
   document.getElementById("tabAll").textContent = I18N[lang].tabAll(loadedFiles.length);
   document.getElementById("tabOk").textContent = I18N[lang].tabOk(okCount);
   document.getElementById("batchSummaryMeta").textContent = I18N[lang].batchSummary(issueCount, optimizableCount, okCount);
@@ -569,7 +656,7 @@ function renderBatchTable() {
     .filter(({ item }) => {
       const sev = item.report.severity || 0;
       if (batchFilter === "issues") return sev > 0;
-      if (batchFilter === "optimizable") return canOptimizeItem(item, opts);
+      if (batchFilter === "optimizable") return isItemVerifiedOptimizable(item, opts, sig);
       if (batchFilter === "ok") return sev === 0;
       return true;
     })
@@ -908,6 +995,7 @@ async function handleFileEntries(entries) {
   }
   document.getElementById("btnBatchZip").classList.toggle("hidden", loadedFiles.length <= 1);
   await selectFile(initialIdx);
+  evaluateOptimizableItems();
 }
 
 async function handleFiles(fileList) {
@@ -1133,6 +1221,7 @@ window.addEventListener("DOMContentLoaded", () => {
     document.getElementById("logModal").classList.add("hidden");
     document.getElementById("btnBatchZip").classList.toggle("hidden", loadedFiles.length <= 1);
     await selectFile(0);
+    evaluateOptimizableItems();
   };
   document.getElementById("btnDownloadCurlScript").onclick = () => {
     const targets = logScanResults.filter((r) => r.status === "cors" || r.status === "fail");
@@ -1187,18 +1276,27 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("fpsSelect").onchange = (e) => {
     document.getElementById("fpsCustom").classList.toggle("hidden", e.target.value !== "-1");
     syncOptionsToThresholds();
+    evaluateOptimizableItems();
   };
-  document.getElementById("fpsCustom").oninput = syncOptionsToThresholds;
-  document.getElementById("maxCanvasRatioSelect").onchange = syncOptionsToThresholds;
+  document.getElementById("fpsCustom").oninput = () => {
+    syncOptionsToThresholds();
+    evaluateOptimizableItems();
+  };
+  document.getElementById("maxCanvasRatioSelect").onchange = () => {
+    syncOptionsToThresholds();
+    evaluateOptimizableItems();
+  };
   document.getElementById("scaleSelect").onchange = () => {
     savePrefs();
     renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
+    evaluateOptimizableItems();
   };
   document.getElementById("pruneOrphansCheck").onchange = () => {
     savePrefs();
     renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
+    evaluateOptimizableItems();
   };
   document.getElementById("webpCheck").onchange = (e) => {
     document.getElementById("webpQualityRow").classList.toggle("hidden", !e.target.checked);
@@ -1208,6 +1306,7 @@ window.addEventListener("DOMContentLoaded", () => {
     savePrefs();
     renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
+    evaluateOptimizableItems();
   };
   document.getElementById("webpQuality").oninput = (e) => {
     document.getElementById("webpQualityVal").textContent = `${e.target.value}%`;
@@ -1215,6 +1314,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("webpQuality").onchange = () => {
     savePrefs();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
+    evaluateOptimizableItems();
   };
 
   document.getElementById("bgSwitcher").onclick = (e) => {
@@ -1352,11 +1452,12 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btnBatchOptimizableZip").onclick = () => {
     const opts = getOptions();
-    const optimizable = loadedFiles.filter((it) => canOptimizeItem(it, opts));
+    const sig = getOptionsSignature(opts);
+    const optimizable = loadedFiles.filter((it) => isItemVerifiedOptimizable(it, opts, sig));
     exportBatchZip(
       optimizable,
       document.getElementById("btnBatchOptimizableZip"),
-      () => I18N[lang].btnBatchOptimizableZip(loadedFiles.filter((it) => canOptimizeItem(it, getOptions())).length),
+      () => I18N[lang].btnBatchOptimizableZip(loadedFiles.filter((it) => isItemVerifiedOptimizable(it, getOptions(), getOptionsSignature(getOptions()))).length),
       "svga-optimizable.zip"
     );
   };
