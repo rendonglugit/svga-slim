@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SVGA Slim — Inspector &amp; Optimizer</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --border: #e5e5ea;
+      --accent: #6c5ce7;
+      --accent-hover: #5a4bd1;
+      --ok-bg: #e9f9ef;
+      --ok-text: #177a3f;
+      --warn-bg: #fff8e1;
+      --warn-text: #8a6200;
+      --high-bg: #fdecea;
+      --high-text: #b71c1c;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #131316;
+        --card: #1d1d21;
+        --text: #f5f5f7;
+        --muted: #98989d;
+        --border: #2f2f35;
+        --accent: #8c7ae6;
+        --accent-hover: #7c69d8;
+        --ok-bg: #132c1d;
+        --ok-text: #5cd48b;
+        --warn-bg: #2e250d;
+        --warn-text: #ffd666;
+        --high-bg: #321616;
+        --high-text: #ff8a80;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    header h1 { margin: 0; font-size: 24px; }
+    .subtitle { color: var(--muted); font-size: 13.5px; margin-top: 2px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 32px 20px;
+      text-align: center;
+      cursor: pointer;
+      background: var(--card);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .drop-zone.drag, .drop-zone:hover { border-color: var(--accent); }
+    .drop-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .drop-hint { font-size: 13px; color: var(--muted); }
+    .grid-opts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+    label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+    select, input[type="number"] {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+    }
+    .webp-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .note { font-size: 12px; color: var(--muted); }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+    button {
+      border: none;
+      border-radius: 9px;
+      padding: 10px 16px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-right: 6px;
+      margin-bottom: 6px;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge.high { background: var(--high-bg); color: var(--high-text); }
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 12px;
+    }
+    @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+    .pane {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pane-hdr { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; }
+    .pane-stats { font-size: 12.5px; color: var(--muted); }
+    .stage {
+      height: 300px;
+      border-radius: 8px;
+      background-image: linear-gradient(45deg, rgba(128,128,128,0.08) 25%, transparent 25%),
+                        linear-gradient(-45deg, rgba(128,128,128,0.08) 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, rgba(128,128,128,0.08) 75%),
+                        linear-gradient(-45deg, transparent 75%, rgba(128,128,128,0.08) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .stage > div { width: 100%; height: 100%; }
+    .controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .controls input[type="range"] { flex: 1; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 10px; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    tr.active-row { background: rgba(108, 92, 231, 0.12); }
+    tbody tr { cursor: pointer; }
+    .hidden { display: none !important; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/svgaplayerweb@2.3.2/build/svga.min.js"></script>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1 id="title">SVGA Slim</h1>
+        <div id="subtitle" class="subtitle"></div>
+      </div>
+      <button id="langBtn" class="btn-secondary" onclick="toggleLang()">中文</button>
+    </header>
+
+    <div id="dropZone" class="drop-zone">
+      <input id="fileInput" type="file" accept=".svga" multiple class="hidden" />
+      <div id="dropTitle" class="drop-title"></div>
+      <div id="dropHint" class="drop-hint"></div>
+    </div>
+
+    <div class="card">
+      <div id="secOpt" style="font-weight:700;"></div>
+      <div class="grid-opts">
+        <label class="field">
+          <span id="lblFps"></span>
+          <select id="fpsSelect">
+            <option value="0" id="fpsKeepOpt"></option>
+            <option value="60">60 fps</option>
+            <option value="30" selected>30 fps (Recommended)</option>
+            <option value="24">24 fps</option>
+            <option value="15">15 fps</option>
+            <option value="-1">Custom...</option>
+          </select>
+          <input id="fpsCustom" type="number" min="1" max="120" value="25" class="hidden" />
+        </label>
+
+        <label class="field">
+          <span id="lblScale"></span>
+          <select id="scaleSelect">
+            <option value="1">1.0x (Original)</option>
+            <option value="0.75">0.75x (~44% RAM saved)</option>
+            <option value="0.5">0.5x (~75% RAM saved)</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span id="lblMaxDim"></span>
+          <input id="maxDimInput" type="number" min="0" max="4096" step="64" value="720" />
+        </label>
+      </div>
+
+      <div class="webp-box">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:600; cursor:pointer;">
+          <input id="webpCheck" type="checkbox" />
+          <span id="lblWebp"></span>
+        </label>
+        <div id="webpNote" class="note"></div>
+        <div id="webpQualityRow" class="hidden" style="display:flex; align-items:center; gap:10px; font-size:13px;">
+          <span id="lblQuality"></span>
+          <input id="webpQuality" type="range" min="40" max="95" value="78" />
+          <span id="webpQualityVal">78%</span>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="btnApply" class="btn-primary"></button>
+        <button id="btnDownloadSingle" class="btn-secondary"></button>
+        <button id="btnBatchZip" class="btn-secondary hidden"></button>
+      </div>
+    </div>
+
+    <div id="batchCard" class="card hidden">
+      <div id="batchTitle" style="font-weight:700;"></div>
+      <table>
+        <thead>
+          <tr>
+            <th id="colFile"></th>
+            <th id="colFps"></th>
+            <th id="colRes"></th>
+            <th id="colMem"></th>
+            <th id="colSize"></th>
+            <th id="colStatus"></th>
+          </tr>
+        </thead>
+        <tbody id="batchBody"></tbody>
+      </table>
+    </div>
+
+    <div id="workspace" class="card hidden">
+      <div id="secReport" style="font-weight:700; margin-bottom:10px;"></div>
+      <div id="warnList"></div>
+
+      <div class="split">
+        <div class="pane">
+          <div class="pane-hdr"><span id="origLabel"></span></div>
+          <div id="origStats" class="pane-stats"></div>
+          <div class="stage"><div id="canvasLeft"></div></div>
+        </div>
+        <div class="pane">
+          <div class="pane-hdr"><span id="optLabel"></span></div>
+          <div id="optStats" class="pane-stats"></div>
+          <div class="stage"><div id="canvasRight"></div></div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <button id="playBtn" class="btn-secondary"></button>
+        <input id="seeker" type="range" min="0" max="1000" value="0" />
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
