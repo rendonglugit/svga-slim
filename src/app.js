@@ -97,6 +97,7 @@ const I18N = {
     warnMem: (v, l) => `内存超标 (${v} > ${l}MB)`,
     warnSize: (v, l) => `体积超标 (${v} > ${l}KB)`,
     warnImg: (v, l) => `内嵌贴图过大 (${v} > ${l}px)`,
+    warnImgGtCanvas: (v, l, r) => `贴图超画布 (${v} > ${l}px · ${r}x)`,
     okHealth: "指标健康",
   },
   en: {
@@ -190,6 +191,7 @@ const I18N = {
     warnMem: (v, l) => `High RAM (${v} > ${l}MB)`,
     warnSize: (v, l) => `Large Size (${v} > ${l}KB)`,
     warnImg: (v, l) => `Oversized texture (${v} > ${l}px)`,
+    warnImgGtCanvas: (v, l, r) => `Texture > canvas (${v} > ${l}px · ${r}x)`,
     okHealth: "Healthy",
   },
 };
@@ -441,6 +443,7 @@ function formatWarningText(w) {
   if (w.code === "MEM_HIGH") return I18N[lang].warnMem(w.value, w.limit);
   if (w.code === "SIZE_HIGH") return I18N[lang].warnSize(w.value, w.limit);
   if (w.code === "IMG_OVERSIZE") return I18N[lang].warnImg(w.value, w.limit);
+  if (w.code === "IMG_GT_CANVAS") return I18N[lang].warnImgGtCanvas(w.value, w.limit, w.ratio);
   return w.code;
 }
 
@@ -449,6 +452,7 @@ function formatWarningShort(w) {
   if (w.code === "MEM_HIGH") return `${w.value}MB`;
   if (w.code === "SIZE_HIGH") return `${w.value}KB`;
   if (w.code === "IMG_OVERSIZE") return `${w.value}px`;
+  if (w.code === "IMG_GT_CANVAS") return `>${w.ratio}x`;
   return w.code;
 }
 

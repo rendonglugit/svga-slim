@@ -94,7 +94,7 @@ export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
     maxImgDim = 1080,
   } = thresholds;
   const warnings = [];
-  const { fps = 0, estMemMb = 0, fileSize = 0, maxImgDim: imgMax = 0 } = metrics;
+  const { fps = 0, estMemMb = 0, fileSize = 0, maxImgDim: imgMax = 0, viewBoxMax = 0 } = metrics;
 
   if (maxFps > 0 && fps > maxFps) {
     const level = fps > Math.max(60, maxFps * 2) ? "high" : "warn";
@@ -111,6 +111,11 @@ export function evaluateWarnings(metrics, thresholds = DEFAULT_THRESHOLDS) {
   }
   if (maxImgDim > 0 && imgMax > maxImgDim) {
     warnings.push({ level: "warn", code: "IMG_OVERSIZE", value: imgMax, limit: maxImgDim });
+  }
+  if (viewBoxMax > 0 && imgMax > viewBoxMax) {
+    const ratio = (imgMax / viewBoxMax).toFixed(1);
+    const level = imgMax > viewBoxMax * 2 ? "high" : "warn";
+    warnings.push({ level, code: "IMG_GT_CANVAS", value: imgMax, limit: viewBoxMax, ratio });
   }
 
   let severity = 0;
@@ -174,8 +179,9 @@ export async function inspectSvga(movie, fileSize, thresholds = DEFAULT_THRESHOL
 
   const estMemMb = totalBitmapBytes / (1024 * 1024);
   const maxImgDim = imageDetails.reduce((m, it) => Math.max(m, it.width, it.height), 0);
+  const viewBoxMax = Math.max(width, height);
   const { warnings, severity } = evaluateWarnings(
-    { fps, estMemMb, fileSize, maxImgDim },
+    { fps, estMemMb, fileSize, maxImgDim, viewBoxMax },
     thresholds
   );
 
@@ -186,6 +192,7 @@ export async function inspectSvga(movie, fileSize, thresholds = DEFAULT_THRESHOL
     duration,
     width,
     height,
+    viewBoxMax,
     spriteCount: (movie.sprites || []).length,
     audioCount: (movie.audios || []).length,
     imageCount: imageDetails.length,
