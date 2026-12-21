@@ -13,6 +13,26 @@ const I18N = {
     lblReuploadFolder: "选择文件夹",
     btnPickFiles: "选择 .svga 文件",
     btnPickFolder: "选择文件夹（自动识别）",
+    btnOpenLogModal: "从日志 / URL 检测",
+    lblHeaderLog: "日志检测",
+    logModalTitle: "日志 / 服务端下发 SVGA 检测",
+    logModalHint: "粘贴接口/客户端日志，或上传 .log / .txt / .json / .har 文件自动提取 .svga 地址",
+    btnUploadLogFile: "上传日志文件",
+    logPlaceholder: "在此粘贴包含 .svga 链接的日志内容、JSON 响应或 URL 列表...",
+    btnScanLog: "提取并检测 SVGA",
+    btnScanningLog: "检测中...",
+    colLogUrl: "SVGA 地址",
+    colLogHits: "出现次数",
+    colLogStatus: "拉取状态",
+    logNoUrls: "未在文本中提取到任何 .svga 链接",
+    logSummary: (total, ok, cors, fail) => `共提取 ${total} 个唯一链接：${ok} 个可直连体检 · ${cors} 个受 CORS 限制 · ${fail} 个异常`,
+    logStatusPending: "拉取中...",
+    logStatusOk: "已加载",
+    logStatusCors: "CORS 受限",
+    logStatus1x: "1.x 不支持",
+    logStatusFail: "拉取失败",
+    btnDownloadCurlScript: "导出 curl 下载脚本 (.sh)",
+    btnLoadRemoteSvga: (n) => `载入 ${n} 个到工作台`,
     dropTitle: "拖拽文件夹或 .svga 文件到这里",
     dropHint: "支持递归扫描子目录中的 .svga 文件，导出 ZIP 时保留原目录结构，全程本地处理",
     noSvgaFound: "未在所选内容中检测到有效的 .svga 文件",
@@ -73,6 +93,26 @@ const I18N = {
     lblReuploadFolder: "Open Folder",
     btnPickFiles: "Select .svga Files",
     btnPickFolder: "Select Folder (Auto-Detect)",
+    btnOpenLogModal: "Scan Logs / URLs",
+    lblHeaderLog: "Log Scan",
+    logModalTitle: "Log / Remote SVGA Scanner",
+    logModalHint: "Paste API/client logs or upload .log / .txt / .json / .har to extract .svga URLs",
+    btnUploadLogFile: "Upload Log File",
+    logPlaceholder: "Paste log text, JSON payload, or .svga URLs here...",
+    btnScanLog: "Extract & Check SVGA",
+    btnScanningLog: "Scanning...",
+    colLogUrl: "SVGA URL",
+    colLogHits: "Hits",
+    colLogStatus: "Status",
+    logNoUrls: "No .svga URLs found in the input",
+    logSummary: (total, ok, cors, fail) => `${total} unique URL(s): ${ok} ready · ${cors} CORS blocked · ${fail} failed`,
+    logStatusPending: "Fetching...",
+    logStatusOk: "Ready",
+    logStatusCors: "CORS Blocked",
+    logStatus1x: "1.x Unsupported",
+    logStatusFail: "Failed",
+    btnDownloadCurlScript: "Export curl Script (.sh)",
+    btnLoadRemoteSvga: (n) => `Load ${n} into Workbench`,
     dropTitle: "Drop a folder or .svga files here",
     dropHint: "Recursively detects .svga files in subfolders and preserves directory structure in ZIP export.",
     noSvgaFound: "No .svga files detected in the selected items",
@@ -212,7 +252,10 @@ function renderStats() {
 function applyI18n() {
   const d = I18N[lang];
   const textIds = [
-    "title", "subtitle", "lblReupload", "lblReuploadFolder", "btnPickFiles", "btnPickFolder",
+    "title", "subtitle", "lblReupload", "lblReuploadFolder", "lblHeaderLog",
+    "btnPickFiles", "btnPickFolder", "btnOpenLogModal",
+    "logModalTitle", "logModalHint", "btnUploadLogFile", "btnScanLog",
+    "colLogUrl", "colLogHits", "colLogStatus", "btnDownloadCurlScript",
     "dropTitle", "dropHint", "secOpt", "lblFps",
     "lblScale", "lblMaxDim", "lblWebp", "webpNote", "lblQuality",
     "lblPruneOrphans", "pruneOrphansNote",
@@ -229,6 +272,8 @@ function applyI18n() {
   if (keepOpt) keepOpt.textContent = d.fpsKeep;
   const customOpt = document.getElementById("fpsCustomOpt");
   if (customOpt) customOpt.textContent = d.fpsCustom;
+  const logInput = document.getElementById("logTextInput");
+  if (logInput) logInput.placeholder = d.logPlaceholder;
   document.getElementById("bgCheckerBtn").textContent = d.bgChecker;
   document.getElementById("bgDarkBtn").textContent = d.bgDark;
   document.getElementById("bgLightBtn").textContent = d.bgLight;
@@ -534,6 +579,12 @@ async function extractFilesFromDataTransfer(dataTransfer) {
 async function handleFileEntries(entries) {
   const svgaEntries = entries.filter(({ file }) => file.name.toLowerCase().endsWith(".svga"));
   if (!svgaEntries.length) {
+    const logEntry = entries.find(({ file }) => /\.(log|txt|json|har)$/i.test(file.name));
+    if (logEntry) {
+      const text = await logEntry.file.text();
+      openLogModalWithText(text);
+      return;
+    }
     showToast(t("noSvgaFound"));
     return;
   }
@@ -586,6 +637,164 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// --- Log / URL Scanner ---
+let logScanResults = []; // [{ url, name, hits, status: 'pending'|'ok'|'cors'|'1x'|'fail', item }]
+
+function extractSvgaUrlsFromText(text) {
+  const normalized = (text || "").replace(/\\\//g, "/");
+  const regex = /https?:\/\/[^\s"'<>\\`\])]+?\.svga(?:\?[^\s"'<>\\`\])]*)?/gi;
+  const counts = new Map();
+  let match;
+  while ((match = regex.exec(normalized)) !== null) {
+    const url = match[0];
+    counts.set(url, (counts.get(url) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([url, hits]) => {
+      let name = "remote.svga";
+      try {
+        const u = new URL(url);
+        const seg = u.pathname.split("/").filter(Boolean).pop();
+        if (seg) name = decodeURIComponent(seg);
+      } catch {
+        // fallback name
+      }
+      return { url, name, hits, status: "pending", item: null };
+    });
+}
+
+function renderLogResults() {
+  const box = document.getElementById("logResultBox");
+  const tbody = document.getElementById("logResultBody");
+  const summary = document.getElementById("logSummary");
+  const btnCurl = document.getElementById("btnDownloadCurlScript");
+  const btnLoad = document.getElementById("btnLoadRemoteSvga");
+  if (!box || !tbody) return;
+
+  box.classList.remove("hidden");
+  let okCount = 0;
+  let corsCount = 0;
+  let failCount = 0;
+
+  tbody.innerHTML = "";
+  for (const row of logScanResults) {
+    if (row.status === "ok") okCount++;
+    else if (row.status === "cors") corsCount++;
+    else if (row.status === "1x" || row.status === "fail") failCount++;
+
+    const tr = document.createElement("tr");
+    tr.style.cursor = "default";
+
+    const tdUrl = document.createElement("td");
+    tdUrl.className = "url-cell mono";
+    tdUrl.title = row.url;
+    tdUrl.textContent = row.url;
+    tr.appendChild(tdUrl);
+
+    const tdHits = document.createElement("td");
+    tdHits.className = "mono";
+    tdHits.textContent = String(row.hits);
+    tr.appendChild(tdHits);
+
+    const tdStatus = document.createElement("td");
+    const badge = document.createElement("span");
+    if (row.status === "ok") {
+      badge.className = "badge ok";
+      badge.textContent = t("logStatusOk");
+    } else if (row.status === "cors") {
+      badge.className = "badge warn";
+      badge.textContent = t("logStatusCors");
+    } else if (row.status === "pending") {
+      badge.className = "badge";
+      badge.textContent = t("logStatusPending");
+    } else if (row.status === "1x") {
+      badge.className = "badge high";
+      badge.textContent = t("logStatus1x");
+    } else {
+      badge.className = "badge high";
+      badge.textContent = t("logStatusFail");
+    }
+    tdStatus.appendChild(badge);
+    tr.appendChild(tdStatus);
+    tbody.appendChild(tr);
+  }
+
+  summary.textContent = I18N[lang].logSummary(logScanResults.length, okCount, corsCount, failCount);
+  btnLoad.classList.toggle("hidden", okCount === 0);
+  btnLoad.textContent = I18N[lang].btnLoadRemoteSvga(okCount);
+  btnCurl.classList.toggle("hidden", corsCount + failCount === 0);
+}
+
+async function scanLogText() {
+  const text = document.getElementById("logTextInput").value;
+  const extracted = extractSvgaUrlsFromText(text);
+  if (!extracted.length) {
+    showToast(t("logNoUrls"));
+    return;
+  }
+
+  const btnScan = document.getElementById("btnScanLog");
+  btnScan.disabled = true;
+  btnScan.textContent = t("btnScanningLog");
+
+  logScanResults = extracted;
+  renderLogResults();
+
+  const queue = [...logScanResults];
+  const worker = async () => {
+    while (queue.length > 0) {
+      const entry = queue.shift();
+      try {
+        const res = await fetch(entry.url, { mode: "cors" });
+        if (!res.ok) {
+          entry.status = "fail";
+        } else {
+          const buf = await res.arrayBuffer();
+          const { movie, fileSize } = await decodeSvga(buf);
+          const report = await inspectSvga(movie, fileSize);
+          entry.status = "ok";
+          entry.item = {
+            name: entry.name,
+            relativePath: entry.name,
+            rawBytes: new Uint8Array(buf),
+            movie,
+            report,
+            protectedKeys: new Set(),
+          };
+        }
+      } catch (err) {
+        if (err?.message === "SVGA_1X_UNSUPPORTED") {
+          entry.status = "1x";
+        } else if (err instanceof TypeError) {
+          // Network or CORS block in browser fetch()
+          entry.status = "cors";
+        } else {
+          entry.status = "fail";
+        }
+      }
+      renderLogResults();
+    }
+  };
+
+  try {
+    await Promise.all(Array.from({ length: Math.min(4, logScanResults.length) }, worker));
+  } finally {
+    btnScan.disabled = false;
+    btnScan.textContent = t("btnScanLog");
+  }
+}
+
+function openLogModalWithText(initialText = "") {
+  const modal = document.getElementById("logModal");
+  const textarea = document.getElementById("logTextInput");
+  modal.classList.remove("hidden");
+  if (initialText) {
+    textarea.value = initialText;
+    scanLogText();
+  }
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   applyI18n();
   updatePlayButton(false);
@@ -601,6 +810,55 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnPickFolder").onclick = (e) => {
     e.stopPropagation();
     pickFolder(folderInput);
+  };
+  document.getElementById("btnOpenLogModal").onclick = (e) => {
+    e.stopPropagation();
+    openLogModalWithText();
+  };
+  document.getElementById("btnHeaderLog").onclick = () => openLogModalWithText();
+  document.getElementById("btnCloseLogModal").onclick = () => {
+    document.getElementById("logModal").classList.add("hidden");
+  };
+  document.getElementById("logModal").onclick = (e) => {
+    if (e.target.id === "logModal") document.getElementById("logModal").classList.add("hidden");
+  };
+  document.getElementById("btnUploadLogFile").onclick = () => document.getElementById("logFileInput").click();
+  document.getElementById("logFileInput").onchange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const text = await file.text();
+    document.getElementById("logTextInput").value = text;
+    await scanLogText();
+  };
+  document.getElementById("btnScanLog").onclick = scanLogText;
+  document.getElementById("btnLoadRemoteSvga").onclick = async () => {
+    const readyItems = logScanResults.filter((r) => r.status === "ok" && r.item).map((r) => r.item);
+    if (!readyItems.length) return;
+    loadedFiles = readyItems;
+    document.getElementById("logModal").classList.add("hidden");
+    document.getElementById("btnBatchZip").classList.toggle("hidden", loadedFiles.length <= 1);
+    await selectFile(0);
+  };
+  document.getElementById("btnDownloadCurlScript").onclick = () => {
+    const targets = logScanResults.filter((r) => r.status === "cors" || r.status === "fail");
+    if (!targets.length) return;
+    const used = new Map();
+    const lines = [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      "mkdir -p svga_from_logs",
+      "cd svga_from_logs",
+    ];
+    for (const r of targets) {
+      const base = r.name.replace(/[^a-zA-Z0-9._-]/g, "_") || "remote.svga";
+      const c = used.get(base) || 0;
+      used.set(base, c + 1);
+      const outName = c === 0 ? base : base.replace(/(\.svga)?$/i, `_${c}$1`);
+      const safeUrl = r.url.replace(/'/g, `'\\''`);
+      lines.push(`curl -fsSL -o '${outName}' '${safeUrl}' || echo "FAILED: ${safeUrl}"`);
+    }
+    downloadBlob(new Blob([lines.join("\n") + "\n"], { type: "text/x-shellscript" }), "download_svga.sh");
   };
   document.getElementById("btnReupload").onclick = () => fileInput.click();
   document.getElementById("btnReuploadFolder").onclick = () => pickFolder(folderInput);

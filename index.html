@@ -489,6 +489,72 @@
       max-height: 100%;
       object-fit: contain;
     }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 900;
+    }
+    .modal {
+      width: 100%;
+      max-width: 780px;
+      max-height: 86vh;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.2);
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+    .modal-body {
+      padding: 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    textarea.log-input {
+      width: 100%;
+      min-height: 120px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.log-input:focus { border-color: var(--accent); }
+    .modal-foot {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .url-cell {
+      max-width: 380px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .visually-hidden {
       position: fixed;
       left: -9999px;
@@ -536,6 +602,15 @@
           </svg>
           <span id="lblReuploadFolder"></span>
         </button>
+        <button id="btnHeaderLog" class="btn-secondary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+          </svg>
+          <span id="lblHeaderLog"></span>
+        </button>
         <button id="langBtn" class="btn-secondary" onclick="toggleLang()">中文</button>
       </div>
     </header>
@@ -553,9 +628,10 @@
         </div>
         <div id="dropTitle" class="drop-title"></div>
         <div id="dropHint" class="drop-hint"></div>
-        <div style="display:flex; gap:8px; margin-top:6px;">
+        <div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap; justify-content:center;">
           <button type="button" id="btnPickFiles" class="btn-secondary"></button>
           <button type="button" id="btnPickFolder" class="btn-primary"></button>
+          <button type="button" id="btnOpenLogModal" class="btn-secondary"></button>
         </div>
       </div>
     </div>
@@ -711,6 +787,53 @@
           </div>
         </div>
       </main>
+    </div>
+  </div>
+
+  <input id="logFileInput" type="file" accept=".log,.txt,.json,.har" class="visually-hidden" />
+
+  <!-- Log / URL Scanner Modal -->
+  <div id="logModal" class="modal-backdrop hidden">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="logModalTitle"></h3>
+        <button id="btnCloseLogModal" class="btn-icon" aria-label="Close">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span id="logModalHint" class="note"></span>
+          <button type="button" id="btnUploadLogFile" class="btn-secondary"></button>
+        </div>
+        <textarea id="logTextInput" class="log-input"></textarea>
+        <div style="display:flex; justify-content:flex-end;">
+          <button type="button" id="btnScanLog" class="btn-primary"></button>
+        </div>
+
+        <div id="logResultBox" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <div id="logSummary" class="note mono"></div>
+          <div class="table-wrap" style="max-height:240px; overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th id="colLogUrl"></th>
+                  <th id="colLogHits"></th>
+                  <th id="colLogStatus"></th>
+                </tr>
+              </thead>
+              <tbody id="logResultBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="btnDownloadCurlScript" class="btn-secondary hidden"></button>
+        <button type="button" id="btnLoadRemoteSvga" class="btn-primary hidden"></button>
+      </div>
     </div>
   </div>
 
