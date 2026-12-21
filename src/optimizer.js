@@ -5,7 +5,7 @@
  * 3. Optional lossy WebP compression
  */
 
-import { detectImageMime } from "./codec.js";
+import { detectImageMime } from "./codec.js?v=20261221a";
 
 function cloneMovieShallow(movie) {
   return {
