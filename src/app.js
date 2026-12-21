@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221k";
-import { optimizeSvga } from "./optimizer.js?v=20261221k";
-import { DualSvgaPlayer } from "./player.js?v=20261221k";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221l";
+import { optimizeSvga } from "./optimizer.js?v=20261221l";
+import { DualSvgaPlayer } from "./player.js?v=20261221l";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -48,7 +48,8 @@ const I18N = {
     ratio1x: "≤ 1.0x 画布 (严格1:1)",
     ratioOff: "不限 (仅 2048px 硬件封顶)",
     lblPngQuant: "8-bit PNG 量化压缩 (TinyPNG 原理，全端兼容)",
-    pngQuantNote: "输出标准 PNG，Android / iOS / Safari 100% 原生可播，无黑屏风险。",
+    pngQuantNote: "输出标准 PNG，全端 100% 可播；建议保持勾选，否则缩图后浏览器输出 32-bit PNG 可能导致体积变大。",
+    pngQuantOffWarn: "已关闭 8-bit 量化：缩图时浏览器将输出 32-bit PNG，文件体积可能会比原图更大。",
     lblPruneOrphans: "清理孤立未引用图片",
     pruneOrphansNote: "仅移除不被任何 Sprite 引用的废图；被图层引用的动态替换图不会被删除。",
     btnApply: "应用优化并对比",
@@ -147,7 +148,8 @@ const I18N = {
     ratio1x: "≤ 1.0x Canvas (Strict 1:1)",
     ratioOff: "Unlimited (2048px HW cap only)",
     lblPngQuant: "8-bit PNG Quantization (TinyPNG style, 100% safe)",
-    pngQuantNote: "Outputs standard PNG with full Android/iOS/Safari compatibility.",
+    pngQuantNote: "Outputs standard PNG (100% compatible). Keep enabled to avoid 32-bit PNG file bloat after resizing.",
+    pngQuantOffWarn: "8-bit PNG quantization disabled: resizing will output 32-bit PNGs, which may increase file size.",
     lblPruneOrphans: "Prune orphan unreferenced images",
     pruneOrphansNote: "Only removes images not referenced by any Sprite. Dynamic placeholder keys remain intact.",
     btnApply: "Optimize & Compare",
@@ -1287,7 +1289,10 @@ window.addEventListener("DOMContentLoaded", () => {
     if (loadedFiles.length > 0) runOptimizeAndCompare();
     evaluateOptimizableItems();
   };
-  document.getElementById("pngQuantCheck").onchange = () => {
+  document.getElementById("pngQuantCheck").onchange = (e) => {
+    if (!e.target.checked) {
+      showToast(t("pngQuantOffWarn"));
+    }
     savePrefs();
     renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
