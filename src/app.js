@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221l";
-import { optimizeSvga } from "./optimizer.js?v=20261221l";
-import { DualSvgaPlayer } from "./player.js?v=20261221l";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221m";
+import { optimizeSvga } from "./optimizer.js?v=20261221m";
+import { DualSvgaPlayer } from "./player.js?v=20261221m";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -499,10 +499,17 @@ function getOptionsSignature(opts) {
 }
 
 function isPositiveOptimization(origReport, optReport) {
-  const sizeReduced = optReport.fileSize < origReport.fileSize;
-  const memReduced = optReport.estMemBytes < origReport.estMemBytes;
   const fpsReduced = optReport.fps < origReport.fps;
-  return sizeReduced || memReduced || fpsReduced;
+  const memSaved = (origReport.estMemBytes || 0) - (optReport.estMemBytes || 0);
+  const memReduced =
+    origReport.estMemBytes > 0 &&
+    (memSaved / origReport.estMemBytes >= 0.05 || memSaved >= 1024 * 1024);
+  const sizeSaved = (origReport.fileSize || 0) - (optReport.fileSize || 0);
+  const sizeReduced =
+    origReport.fileSize > 0 &&
+    sizeSaved >= 10 * 1024 &&
+    sizeSaved / origReport.fileSize >= 0.05;
+  return fpsReduced || memReduced || sizeReduced;
 }
 
 function canOptimizeItem(item, opts) {
