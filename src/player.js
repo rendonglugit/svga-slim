@@ -42,6 +42,7 @@ export class DualSvgaPlayer {
       const player = new window.SVGA.Player(selector);
       player.loops = 0;
       player.clearsAfterStop = false;
+      player.setContentMode?.("AspectFit");
       const parser = new window.SVGA.Parser();
 
       const videoItem = await new Promise((resolve, reject) => {
