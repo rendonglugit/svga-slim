@@ -43,6 +43,7 @@ const I18N = {
     fpsCustom: "自定义...",
     lblScale: "分辨率缩放（降低运行时内存）",
     lblMaxCanvasRatio: "贴图相对画布上限 (防过采样)",
+    ratio3x: "≤ 3.0x 画布 (适配三倍超清屏)",
     ratio2x: "≤ 2.0x 画布 (保留二倍高清图)",
     ratio15x: "≤ 1.5x 画布",
     ratio1x: "≤ 1.0x 画布 (严格1:1)",
@@ -141,6 +142,7 @@ const I18N = {
     fpsCustom: "Custom...",
     lblScale: "Image Scale Ratio (Reduces RAM)",
     lblMaxCanvasRatio: "Max Texture / Canvas Ratio",
+    ratio3x: "≤ 3.0x Canvas (3x Retina)",
     ratio2x: "≤ 2.0x Canvas (Keep 2x Retina)",
     ratio15x: "≤ 1.5x Canvas",
     ratio1x: "≤ 1.0x Canvas (Strict 1:1)",
@@ -310,6 +312,7 @@ function applyI18n() {
   if (keepOpt) keepOpt.textContent = d.fpsKeep;
   const customOpt = document.getElementById("fpsCustomOpt");
   if (customOpt) customOpt.textContent = d.fpsCustom;
+  document.getElementById("ratio3xOpt").textContent = d.ratio3x;
   document.getElementById("ratio2xOpt").textContent = d.ratio2x;
   document.getElementById("ratio15xOpt").textContent = d.ratio15x;
   document.getElementById("ratio1xOpt").textContent = d.ratio1x;
