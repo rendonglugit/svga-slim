@@ -603,6 +603,7 @@
     .hidden { display: none !important; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/protobufjs@7.4.0/dist/protobuf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/svgaplayerweb@2.3.2/build/svga.min.js"></script>
@@ -709,6 +710,14 @@
             <option value="0" id="ratioOffOpt"></option>
           </select>
         </label>
+
+        <div class="webp-box">
+          <label class="check-row">
+            <input id="pngQuantCheck" type="checkbox" checked />
+            <span id="lblPngQuant"></span>
+          </label>
+          <div id="pngQuantNote" class="note"></div>
+        </div>
 
         <div class="webp-box">
           <label class="check-row">
@@ -921,6 +930,6 @@
     </div>
   </div>
 
-  <script type="module" src="./src/app.js?v=20261221i"></script>
+  <script type="module" src="./src/app.js?v=20261221j"></script>
 </body>
 </html>

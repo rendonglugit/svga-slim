@@ -5,7 +5,7 @@
  * 3. Optional lossy WebP compression
  */
 
-import { detectImageMime } from "./codec.js?v=20261221g";
+import { detectImageMime } from "./codec.js?v=20261221j";
 
 let _nativeWebpSupport = null;
 function supportsNativeWebpEncode() {
@@ -115,7 +115,7 @@ export function buildResampledIndices(movie, targetFps) {
   return indices;
 }
 
-async function transformImageBytes(bytes, { scaleRatio, maxDim, useWebp, webpQuality }) {
+async function transformImageBytes(bytes, { scaleRatio, maxDim, usePngQuant, useWebp, webpQuality }) {
   const mime = detectImageMime(bytes);
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -154,8 +154,9 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, useWebp, webpQua
 
   const needsResize = targetW !== origW || targetH !== origH;
   const needsWebp = useWebp && mime !== "image/webp";
+  const needsPngQuant = !useWebp && usePngQuant && mime === "image/png" && typeof window !== "undefined" && typeof window.UPNG?.encode === "function";
 
-  if (!needsResize && !needsWebp) {
+  if (!needsResize && !needsWebp && !needsPngQuant) {
     return { bytes, scaleX: 1, scaleY: 1 };
   }
 
@@ -178,7 +179,17 @@ async function transformImageBytes(bytes, { scaleRatio, maxDim, useWebp, webpQua
     } catch {
       outBuf = null;
     }
-  } else {
+  } else if (outMime === "image/png" && usePngQuant && typeof window !== "undefined" && typeof window.UPNG?.encode === "function") {
+    try {
+      const imageData = ctx.getImageData(0, 0, targetW, targetH);
+      const quantAb = window.UPNG.encode([imageData.data.buffer], targetW, targetH, 256);
+      outBuf = new Uint8Array(quantAb);
+    } catch {
+      outBuf = null;
+    }
+  }
+
+  if (!outBuf) {
     const quality = outMime === "image/png" ? undefined : webpQuality;
     const outBlob = await new Promise((resolve) => canvas.toBlob(resolve, outMime, quality));
     if (outBlob && (outMime !== "image/webp" || outBlob.type === "image/webp")) {
@@ -228,6 +239,7 @@ export async function optimizeSvga(movie, options) {
     scaleRatio = 1.0,
     maxCanvasRatio = 2.0,
     maxDim = 0,
+    usePngQuant = true,
     useWebp = false,
     webpQuality = 0.78,
     pruneOrphans = false,
@@ -334,6 +346,7 @@ export async function optimizeSvga(movie, options) {
     const res = await transformImageBytes(rawBytes, {
       scaleRatio,
       maxDim: effectiveMaxDim,
+      usePngQuant,
       useWebp,
       webpQuality,
     });
