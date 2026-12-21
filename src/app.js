@@ -1,6 +1,6 @@
-import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221b";
-import { optimizeSvga } from "./optimizer.js?v=20261221b";
-import { DualSvgaPlayer } from "./player.js?v=20261221b";
+import { DEFAULT_THRESHOLDS, decodeSvga, encodeSvga, evaluateWarnings, inspectSvga } from "./codec.js?v=20261221c";
+import { optimizeSvga } from "./optimizer.js?v=20261221c";
+import { DualSvgaPlayer } from "./player.js?v=20261221c";
 
 const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
 const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
@@ -85,11 +85,13 @@ const I18N = {
     colSize: "体积",
     colStatus: "状态",
     tabIssues: (n) => `异常 (${n})`,
+    tabOptimizable: (n) => `可优化 (${n})`,
     tabAll: (n) => `全部 (${n})`,
     tabOk: (n) => `健康 (${n})`,
-    batchSummary: (issues, ok) => `${issues} 个待优化 · ${ok} 个达标`,
+    batchSummary: (issues, opt, ok) => `${issues} 个异常 · ${opt} 个可优化 · ${ok} 个达标`,
     btnCopyIssues: "复制异常清单",
     copiedIssues: "已复制异常文件整改清单 (Markdown)",
+    btnBatchOptimizableZip: (n) => `仅打包可优化 (${n})`,
     btnBatchIssuesZip: (n) => `仅打包优化异常 (${n})`,
     lblThresholds: "检测基线标准",
     lblThFps: "FPS 上限 (0=不限)",
@@ -184,11 +186,13 @@ const I18N = {
     colSize: "Size",
     colStatus: "Health",
     tabIssues: (n) => `Issues (${n})`,
+    tabOptimizable: (n) => `Optimizable (${n})`,
     tabAll: (n) => `All (${n})`,
     tabOk: (n) => `Healthy (${n})`,
-    batchSummary: (issues, ok) => `${issues} need attention · ${ok} healthy`,
+    batchSummary: (issues, opt, ok) => `${issues} issues · ${opt} optimizable · ${ok} healthy`,
     btnCopyIssues: "Copy Issues",
     copiedIssues: "Copied non-compliant list (Markdown)",
+    btnBatchOptimizableZip: (n) => `Optimize Actionable (${n})`,
     btnBatchIssuesZip: (n) => `Optimize Issues ZIP (${n})`,
     lblThresholds: "Audit Thresholds",
     lblThFps: "Max FPS (0=off)",
@@ -498,6 +502,29 @@ function renderWarnings(report) {
   }
 }
 
+function canOptimizeItem(item, opts) {
+  const r = item.report;
+  if (!r) return false;
+  if (opts.targetFps > 0 && r.fps > opts.targetFps && r.frames > 2) return true;
+  if (opts.pruneOrphans && (r.orphanCount || 0) > 0) return true;
+
+  const viewBoxMax = r.viewBoxMax || Math.max(r.width || 0, r.height || 0);
+  const ratioCapDim = opts.maxCanvasRatio > 0 && viewBoxMax > 0 ? Math.round(viewBoxMax * opts.maxCanvasRatio) : 0;
+  let effectiveMaxDim = 2048;
+  if (ratioCapDim > 0) effectiveMaxDim = Math.min(effectiveMaxDim, ratioCapDim);
+
+  const prot = item.protectedKeys || new Set();
+  for (const img of r.imageDetails || []) {
+    if (!img.referenced && opts.pruneOrphans) return true;
+    if (prot.has(img.key)) continue;
+    if (img.width <= 0 || img.height <= 0) continue;
+    if (opts.scaleRatio > 0 && opts.scaleRatio < 1 && (img.width > 1 || img.height > 1)) return true;
+    if (Math.max(img.width, img.height) > effectiveMaxDim) return true;
+    if (opts.useWebp && img.mime !== "image/webp" && img.mime !== "unknown") return true;
+  }
+  return false;
+}
+
 function renderBatchTable() {
   const wrap = document.getElementById("batchCard");
   const tbody = document.getElementById("batchBody");
@@ -508,25 +535,32 @@ function renderBatchTable() {
   wrap.classList.remove("hidden");
   updateThresholdsPreview(getThresholds());
 
+  const opts = getOptions();
   let issueCount = 0;
+  let optimizableCount = 0;
   let okCount = 0;
   for (const item of loadedFiles) {
     if ((item.report.severity || 0) > 0) issueCount++;
     else okCount++;
+    if (canOptimizeItem(item, opts)) optimizableCount++;
   }
 
   document.getElementById("tabIssues").textContent = I18N[lang].tabIssues(issueCount);
+  document.getElementById("tabOptimizable").textContent = I18N[lang].tabOptimizable(optimizableCount);
   document.getElementById("tabAll").textContent = I18N[lang].tabAll(loadedFiles.length);
   document.getElementById("tabOk").textContent = I18N[lang].tabOk(okCount);
-  document.getElementById("batchSummaryMeta").textContent = I18N[lang].batchSummary(issueCount, okCount);
+  document.getElementById("batchSummaryMeta").textContent = I18N[lang].batchSummary(issueCount, optimizableCount, okCount);
 
   document.querySelectorAll("#batchFilterTabs .seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.filter === batchFilter);
   });
 
   const btnCopyIssues = document.getElementById("btnCopyIssues");
+  const btnBatchOptZip = document.getElementById("btnBatchOptimizableZip");
   const btnBatchIssuesZip = document.getElementById("btnBatchIssuesZip");
   btnCopyIssues.classList.toggle("hidden", issueCount === 0);
+  btnBatchOptZip.classList.toggle("hidden", optimizableCount === 0);
+  btnBatchOptZip.textContent = I18N[lang].btnBatchOptimizableZip(optimizableCount);
   btnBatchIssuesZip.classList.toggle("hidden", issueCount === 0);
   btnBatchIssuesZip.textContent = I18N[lang].btnBatchIssuesZip(issueCount);
 
@@ -535,6 +569,7 @@ function renderBatchTable() {
     .filter(({ item }) => {
       const sev = item.report.severity || 0;
       if (batchFilter === "issues") return sev > 0;
+      if (batchFilter === "optimizable") return canOptimizeItem(item, opts);
       if (batchFilter === "ok") return sev === 0;
       return true;
     })
@@ -1157,10 +1192,12 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("maxCanvasRatioSelect").onchange = syncOptionsToThresholds;
   document.getElementById("scaleSelect").onchange = () => {
     savePrefs();
+    renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
   };
   document.getElementById("pruneOrphansCheck").onchange = () => {
     savePrefs();
+    renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
   };
   document.getElementById("webpCheck").onchange = (e) => {
@@ -1169,6 +1206,7 @@ window.addEventListener("DOMContentLoaded", () => {
       showToast(t("webpUnsupportedBrowser"));
     }
     savePrefs();
+    renderBatchTable();
     if (loadedFiles.length > 0) runOptimizeAndCompare();
   };
   document.getElementById("webpQuality").oninput = (e) => {
@@ -1310,6 +1348,17 @@ window.addEventListener("DOMContentLoaded", () => {
     } catch (err) {
       showToast(`Copy failed: ${err.message}`);
     }
+  };
+
+  document.getElementById("btnBatchOptimizableZip").onclick = () => {
+    const opts = getOptions();
+    const optimizable = loadedFiles.filter((it) => canOptimizeItem(it, opts));
+    exportBatchZip(
+      optimizable,
+      document.getElementById("btnBatchOptimizableZip"),
+      () => I18N[lang].btnBatchOptimizableZip(loadedFiles.filter((it) => canOptimizeItem(it, getOptions())).length),
+      "svga-optimizable.zip"
+    );
   };
 
   document.getElementById("btnBatchIssuesZip").onclick = () => {
