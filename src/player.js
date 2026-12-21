@@ -4,10 +4,11 @@
  */
 
 export class DualSvgaPlayer {
-  constructor(leftCanvasSelector, rightCanvasSelector, onTick) {
+  constructor(leftCanvasSelector, rightCanvasSelector, onTick, onStateChange) {
     this.leftSel = leftCanvasSelector;
     this.rightSel = rightCanvasSelector;
     this.onTick = onTick;
+    this.onStateChange = onStateChange;
     this.leftPlayer = null;
     this.rightPlayer = null;
     this.durationMs = 1000;
@@ -95,6 +96,7 @@ export class DualSvgaPlayer {
   play() {
     if (this.playing) return;
     this.playing = true;
+    this.onStateChange?.(true);
     this._lastTs = performance.now();
     const tick = (now) => {
       if (!this.playing) return;
@@ -109,11 +111,13 @@ export class DualSvgaPlayer {
   }
 
   pause() {
+    const wasPlaying = this.playing;
     this.playing = false;
     if (this._raf) {
       cancelAnimationFrame(this._raf);
       this._raf = null;
     }
+    if (wasPlaying) this.onStateChange?.(false);
   }
 
   toggle() {

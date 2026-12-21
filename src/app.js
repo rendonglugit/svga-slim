@@ -2,62 +2,79 @@ import { decodeSvga, encodeSvga, inspectSvga } from "./codec.js";
 import { optimizeSvga } from "./optimizer.js";
 import { DualSvgaPlayer } from "./player.js";
 
+const ICON_PLAY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>`;
+const ICON_PAUSE = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
+
 const I18N = {
   zh: {
-    title: "SVGA Slim — 动画体检与瘦身工作台",
-    subtitle: "100% 纯前端本地处理 · 降帧降功耗 + 缩图降内存 + 可选 WebP 瘦体积",
+    title: "SVGA Slim",
+    subtitle: "纯前端本地处理 · 降帧降功耗 · 缩图降内存 · 可选 WebP",
+    lblReupload: "更换文件",
     dropTitle: "拖拽一个或多个 .svga 文件到这里，或点击选择",
     dropHint: "所有解析与压缩均在浏览器本地完成，不会上传任何素材",
-    secOpt: "优化参数配置",
+    secOpt: "优化参数",
     lblFps: "目标帧率 (FPS)",
     fpsKeep: "保持原帧率",
-    lblScale: "图片分辨率缩放（直接降低运行时内存）",
-    lblMaxDim: "单图最大边长上限 (px，0 表示不限)",
-    lblWebp: "启用 WebP 有损压缩（大幅减小文件体积）",
-    webpNote: "提示：iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 等现代播放器可放心开启。",
-    lblQuality: "WebP 压缩质量",
-    btnApply: "⚡ 应用优化并对比",
-    btnDownloadSingle: "⬇️ 下载优化后 .svga",
-    btnBatchZip: "📦 批量优化并打包 ZIP",
-    secReport: "体检报告与优化对比",
+    fpsCustom: "自定义...",
+    lblScale: "分辨率缩放（降低运行时内存）",
+    lblMaxDim: "单图最大边长 (px，0 为不限)",
+    lblWebp: "启用 WebP 有损压缩",
+    webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
+    lblQuality: "质量",
+    btnApply: "应用优化并对比",
+    btnApplying: "处理中...",
+    btnDownloadSingle: "下载优化后 .svga",
+    btnBatchZip: "批量打包 ZIP",
+    btnBatchWorking: "打包中...",
     origLabel: "原版 (Original)",
     optLabel: "优化版 (Optimized)",
-    playBtn: "⏯ 播放 / 暂停",
-    batchTitle: "批量文件体检队列",
+    bgChecker: "网格",
+    bgDark: "纯黑",
+    bgLight: "纯白",
+    statSize: "体积",
+    statMem: "内存",
+    batchTitle: "批量文件队列",
     colFile: "文件名",
     colFps: "帧率",
     colRes: "画布",
     colMem: "预估内存",
     colSize: "体积",
-    colStatus: "体检状态",
+    colStatus: "状态",
     err1x: "暂不支持 SVGA 1.x (ZIP+JSON) 格式，请使用 SVGA 2.0 文件。",
-    warnFps60: (v) => `帧率过高 (${v}fps > 60fps)，移动端易掉帧发烫`,
-    warnFps30: (v) => `帧率偏高 (${v}fps > 30fps)，普通动效建议降为 24~30fps`,
-    warnMem: (v) => `预估运行时内存较高 (${v} MB)，建议缩小图片分辨率`,
-    warnImg: (v) => `存在超大内嵌图 (最长边 ${v}px)，建议限制最大边长`,
+    warnFps60: (v) => `帧率过高 (${v}fps > 60fps)`,
+    warnFps30: (v) => `帧率偏高 (${v}fps > 30fps，建议 24~30fps)`,
+    warnMem: (v) => `预估内存较高 (${v} MB)`,
+    warnImg: (v) => `存在大图 (最长边 ${v}px)`,
     okHealth: "指标健康",
   },
   en: {
-    title: "SVGA Slim — Inspector & Optimizer",
-    subtitle: "100% Client-Side · FPS Downsampling + Resolution Scaling + Optional WebP",
+    title: "SVGA Slim",
+    subtitle: "100% Client-Side · FPS Downsampling · Resolution Scaling · Optional WebP",
+    lblReupload: "Open Files",
     dropTitle: "Drop one or more .svga files here, or click to browse",
     dropHint: "Everything runs locally in your browser. Zero files are uploaded.",
-    secOpt: "Optimization Settings",
+    secOpt: "Optimization",
     lblFps: "Target Frame Rate (FPS)",
     fpsKeep: "Keep Original",
-    lblScale: "Image Scale Ratio (Reduces Runtime Memory)",
+    fpsCustom: "Custom...",
+    lblScale: "Image Scale Ratio (Reduces RAM)",
     lblMaxDim: "Max Image Dimension (px, 0 = unlimited)",
-    lblWebp: "Enable Lossy WebP Compression (Shrinks File Size)",
-    webpNote: "Note: Legacy SVGAPlayer on iOS < 14 may not decode embedded WebP; modern players like svga-next work great.",
-    lblQuality: "WebP Quality",
-    btnApply: "⚡ Optimize & Compare",
-    btnDownloadSingle: "⬇️ Download Optimized .svga",
-    btnBatchZip: "📦 Batch Optimize & Download ZIP",
-    secReport: "Inspection & Comparison",
+    lblWebp: "Enable Lossy WebP Compression",
+    webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
+    lblQuality: "Quality",
+    btnApply: "Optimize & Compare",
+    btnApplying: "Optimizing...",
+    btnDownloadSingle: "Download Optimized .svga",
+    btnBatchZip: "Batch Download ZIP",
+    btnBatchWorking: "Packaging...",
     origLabel: "Original",
     optLabel: "Optimized",
-    playBtn: "⏯ Play / Pause",
-    batchTitle: "Batch Inspection Queue",
+    bgChecker: "Grid",
+    bgDark: "Dark",
+    bgLight: "Light",
+    statSize: "Size",
+    statMem: "Est. RAM",
+    batchTitle: "Batch Queue",
     colFile: "File",
     colFps: "FPS",
     colRes: "Canvas",
@@ -66,9 +83,9 @@ const I18N = {
     colStatus: "Health",
     err1x: "SVGA 1.x (ZIP+JSON) is not supported yet. Please use SVGA 2.0.",
     warnFps60: (v) => `FPS too high (${v}fps > 60fps)`,
-    warnFps30: (v) => `High FPS (${v}fps > 30fps), 24-30fps recommended`,
-    warnMem: (v) => `High Est. RAM (${v} MB), consider downscaling images`,
-    warnImg: (v) => `Oversized image (${v}px), consider max dimension cap`,
+    warnFps30: (v) => `High FPS (${v}fps > 30fps, 24-30fps recommended)`,
+    warnMem: (v) => `High Est. RAM (${v} MB)`,
+    warnImg: (v) => `Oversized image (${v}px)`,
     okHealth: "Healthy",
   },
 };
@@ -78,13 +95,46 @@ let loadedFiles = []; // [{ name, rawBytes, movie, report }]
 let activeIndex = 0;
 let lastOptBytes = null;
 let lastOptName = "";
-
-const dualPlayer = new DualSvgaPlayer("#canvasLeft", "#canvasRight", (pct) => {
-  const seeker = document.getElementById("seeker");
-  if (seeker) seeker.value = Math.round(pct * 1000);
-});
+let lastOptReport = null;
 
 function t(k) { return I18N[lang][k]; }
+
+function showToast(msg) {
+  const container = document.getElementById("toastContainer");
+  if (!container) return;
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+function updatePlayButton(playing) {
+  const btn = document.getElementById("playBtn");
+  if (btn) btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+}
+
+function updateTimeReadout(pct) {
+  const el = document.getElementById("timeReadout");
+  const item = loadedFiles[activeIndex];
+  if (!el || !item) return;
+  const totalSec = item.report.duration || 0;
+  const totalFrames = item.report.frames || 0;
+  const curSec = (pct * totalSec).toFixed(2);
+  const curFrame = totalFrames > 0 ? Math.min(totalFrames, Math.round(pct * (totalFrames - 1)) + 1) : 0;
+  el.textContent = `${curSec}s · ${curFrame}/${totalFrames}f`;
+}
+
+const dualPlayer = new DualSvgaPlayer(
+  "#canvasLeft",
+  "#canvasRight",
+  (pct) => {
+    const seeker = document.getElementById("seeker");
+    if (seeker) seeker.value = Math.round(pct * 1000);
+    updateTimeReadout(pct);
+  },
+  (playing) => updatePlayButton(playing)
+);
 
 function formatBytes(b) {
   if (b < 1024) return `${b} B`;
@@ -92,13 +142,40 @@ function formatBytes(b) {
   return `${(b / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatDeltaBadge(origVal, newVal) {
+  if (!origVal || origVal <= 0) return "";
+  const pct = ((newVal - origVal) / origVal) * 100;
+  const absStr = Math.abs(pct).toFixed(1);
+  if (pct < -0.05) return `<span class="delta-good">(-${absStr}%)</span>`;
+  if (pct > 0.05) return `<span class="delta-bad">(+${absStr}%)</span>`;
+  return `<span>(0.0%)</span>`;
+}
+
+function renderStats() {
+  const item = loadedFiles[activeIndex];
+  if (!item || !lastOptReport) return;
+  const origR = item.report;
+  const optR = lastOptReport;
+
+  document.getElementById("origStats").innerHTML = `
+    <span>${origR.fps} fps · ${origR.frames}f · ${origR.duration.toFixed(2)}s</span>
+    <span>${t("statSize")}: <b>${formatBytes(origR.fileSize)}</b></span>
+    <span>${t("statMem")}: <b>${origR.estMemMb.toFixed(1)} MB</b></span>
+  `;
+  document.getElementById("optStats").innerHTML = `
+    <span>${optR.fps} fps · ${optR.frames}f · ${optR.duration.toFixed(2)}s</span>
+    <span>${t("statSize")}: <b>${formatBytes(optR.fileSize)}</b> ${formatDeltaBadge(origR.fileSize, optR.fileSize)}</span>
+    <span>${t("statMem")}: <b>${optR.estMemMb.toFixed(1)} MB</b> ${formatDeltaBadge(origR.estMemBytes, optR.estMemBytes)}</span>
+  `;
+}
+
 function applyI18n() {
   const d = I18N[lang];
   const textIds = [
-    "title", "subtitle", "dropTitle", "dropHint", "secOpt", "lblFps",
+    "title", "subtitle", "lblReupload", "dropTitle", "dropHint", "secOpt", "lblFps",
     "lblScale", "lblMaxDim", "lblWebp", "webpNote", "lblQuality",
-    "btnApply", "btnDownloadSingle", "btnBatchZip", "secReport",
-    "origLabel", "optLabel", "playBtn", "batchTitle",
+    "btnApply", "btnDownloadSingle", "btnBatchZip",
+    "origLabel", "optLabel", "batchTitle",
     "colFile", "colFps", "colRes", "colMem", "colSize", "colStatus"
   ];
   for (const id of textIds) {
@@ -107,9 +184,18 @@ function applyI18n() {
   }
   const keepOpt = document.getElementById("fpsKeepOpt");
   if (keepOpt) keepOpt.textContent = d.fpsKeep;
+  const customOpt = document.getElementById("fpsCustomOpt");
+  if (customOpt) customOpt.textContent = d.fpsCustom;
+  document.getElementById("bgCheckerBtn").textContent = d.bgChecker;
+  document.getElementById("bgDarkBtn").textContent = d.bgDark;
+  document.getElementById("bgLightBtn").textContent = d.bgLight;
   document.getElementById("langBtn").textContent = lang === "zh" ? "English" : "中文";
+
   renderBatchTable();
-  if (loadedFiles[activeIndex]) renderWarnings(loadedFiles[activeIndex].report);
+  if (loadedFiles[activeIndex]) {
+    renderWarnings(loadedFiles[activeIndex].report);
+    renderStats();
+  }
 }
 
 window.toggleLang = () => {
@@ -133,16 +219,16 @@ function renderWarnings(report) {
   const box = document.getElementById("warnList");
   box.innerHTML = "";
   if (!report.warnings.length) {
-    box.innerHTML = `<span class="badge ok">✅ ${t("okHealth")}</span>`;
+    box.innerHTML = `<span class="badge ok">${t("okHealth")}</span>`;
     return;
   }
   for (const w of report.warnings) {
     const span = document.createElement("span");
     span.className = `badge ${w.level}`;
-    if (w.code === "FPS_GT_60") span.textContent = "⚠️ " + I18N[lang].warnFps60(w.value);
-    else if (w.code === "FPS_GT_30") span.textContent = "💡 " + I18N[lang].warnFps30(w.value);
-    else if (w.code === "MEM_HIGH") span.textContent = "⚠️ " + I18N[lang].warnMem(w.value);
-    else if (w.code === "IMG_OVERSIZE") span.textContent = "💡 " + I18N[lang].warnImg(w.value);
+    if (w.code === "FPS_GT_60") span.textContent = I18N[lang].warnFps60(w.value);
+    else if (w.code === "FPS_GT_30") span.textContent = I18N[lang].warnFps30(w.value);
+    else if (w.code === "MEM_HIGH") span.textContent = I18N[lang].warnMem(w.value);
+    else if (w.code === "IMG_OVERSIZE") span.textContent = I18N[lang].warnImg(w.value);
     box.appendChild(span);
   }
 }
@@ -162,7 +248,7 @@ function renderBatchTable() {
     if (idx === activeIndex) tr.className = "active-row";
     tr.onclick = () => selectFile(idx);
     const badge = r.warnings.length
-      ? `<span class="badge warn">${r.warnings.length} ⚠️</span>`
+      ? `<span class="badge warn">${r.warnings.length}</span>`
       : `<span class="badge ok">OK</span>`;
     const nameCell = document.createElement("td");
     nameCell.textContent = item.name;
@@ -186,7 +272,10 @@ async function selectFile(idx) {
   const item = loadedFiles[idx];
   if (!item) return;
 
-  document.getElementById("workspace").classList.remove("hidden");
+  document.getElementById("emptyState").classList.add("hidden");
+  document.getElementById("workbench").classList.remove("hidden");
+  document.getElementById("btnReupload").classList.remove("hidden");
+
   renderWarnings(item.report);
   await runOptimizeAndCompare();
 }
@@ -196,7 +285,10 @@ async function runOptimizeAndCompare() {
   if (!item) return;
 
   const btnApply = document.getElementById("btnApply");
-  if (btnApply) btnApply.disabled = true;
+  if (btnApply) {
+    btnApply.disabled = true;
+    btnApply.textContent = t("btnApplying");
+  }
   try {
     const opts = getOptions();
     const optMovie = await optimizeSvga(item.movie, opts);
@@ -204,26 +296,18 @@ async function runOptimizeAndCompare() {
     const optReport = await inspectSvga(optMovie, optBytes.byteLength);
 
     lastOptBytes = optBytes;
+    lastOptReport = optReport;
     lastOptName = item.name.replace(/\.svga$/i, "") + `_${optReport.fps}fps.svga`;
 
-    const origR = item.report;
-    const sizeDiff = origR.fileSize > 0 ? ((1 - optReport.fileSize / origR.fileSize) * 100).toFixed(1) : "0.0";
-    const memDiff = origR.estMemBytes > 0 ? ((1 - optReport.estMemBytes / origR.estMemBytes) * 100).toFixed(1) : "0.0";
-
-    document.getElementById("origStats").innerHTML = `
-      <div>FPS: <b>${origR.fps}</b> (${origR.frames}f · ${origR.duration.toFixed(2)}s)</div>
-      <div>Size: <b>${formatBytes(origR.fileSize)}</b> · Est. RAM: <b>${origR.estMemMb.toFixed(1)} MB</b></div>
-    `;
-    document.getElementById("optStats").innerHTML = `
-      <div>FPS: <b>${optReport.fps}</b> (${optReport.frames}f · ${optReport.duration.toFixed(2)}s)</div>
-      <div>Size: <b>${formatBytes(optReport.fileSize)}</b> (-${sizeDiff}%) · Est. RAM: <b>${optReport.estMemMb.toFixed(1)} MB</b> (-${memDiff}%)</div>
-    `;
-
-    await dualPlayer.load(item.rawBytes, optBytes, origR.duration);
+    renderStats();
+    await dualPlayer.load(item.rawBytes, optBytes, item.report.duration);
   } catch (err) {
-    alert(`${item.name}: ${err.message}`);
+    showToast(`${item.name}: ${err.message}`);
   } finally {
-    if (btnApply) btnApply.disabled = false;
+    if (btnApply) {
+      btnApply.disabled = false;
+      btnApply.textContent = t("btnApply");
+    }
   }
 }
 
@@ -245,9 +329,9 @@ async function handleFiles(fileList) {
       });
     } catch (err) {
       if (err.message === "SVGA_1X_UNSUPPORTED") {
-        alert(`${file.name}: ${t("err1x")}`);
+        showToast(`${file.name}: ${t("err1x")}`);
       } else {
-        alert(`${file.name}: ${err.message}`);
+        showToast(`${file.name}: ${err.message}`);
       }
     }
   }
@@ -267,12 +351,18 @@ function downloadBlob(blob, filename) {
 
 window.addEventListener("DOMContentLoaded", () => {
   applyI18n();
+  updatePlayButton(false);
 
   const dropZone = document.getElementById("dropZone");
   const fileInput = document.getElementById("fileInput");
 
   dropZone.onclick = () => fileInput.click();
-  fileInput.onchange = (e) => handleFiles(e.target.files);
+  document.getElementById("btnReupload").onclick = () => fileInput.click();
+  fileInput.onchange = (e) => {
+    handleFiles(e.target.files);
+    e.target.value = "";
+  };
+
   dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add("drag"); };
   dropZone.ondragleave = () => dropZone.classList.remove("drag");
   dropZone.ondrop = (e) => {
@@ -291,8 +381,32 @@ window.addEventListener("DOMContentLoaded", () => {
     document.getElementById("webpQualityVal").textContent = `${e.target.value}%`;
   };
 
+  document.getElementById("bgSwitcher").onclick = (e) => {
+    const btn = e.target.closest(".seg-btn");
+    if (!btn) return;
+    const bgClass = btn.dataset.bg;
+    document.querySelectorAll("#bgSwitcher .seg-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".stage").forEach((st) => {
+      st.classList.remove("bg-checker", "bg-dark", "bg-light");
+      st.classList.add(bgClass);
+    });
+  };
+
   document.getElementById("btnApply").onclick = runOptimizeAndCompare;
   document.getElementById("playBtn").onclick = () => dualPlayer.toggle();
+
+  const stepFrame = (delta) => {
+    const item = loadedFiles[activeIndex];
+    if (!item || !item.report.frames) return;
+    dualPlayer.pause();
+    const total = item.report.frames;
+    const curFrame = Math.round(dualPlayer.progress * (total - 1));
+    const nextFrame = Math.max(0, Math.min(total - 1, curFrame + delta));
+    dualPlayer.seek(total > 1 ? nextFrame / (total - 1) : 0);
+  };
+  document.getElementById("prevFrameBtn").onclick = () => stepFrame(-1);
+  document.getElementById("nextFrameBtn").onclick = () => stepFrame(1);
+
   document.getElementById("seeker").oninput = (e) => {
     dualPlayer.pause();
     dualPlayer.seek(Number(e.target.value) / 1000);
@@ -307,6 +421,7 @@ window.addEventListener("DOMContentLoaded", () => {
     if (!loadedFiles.length) return;
     const btnZip = document.getElementById("btnBatchZip");
     btnZip.disabled = true;
+    btnZip.textContent = t("btnBatchWorking");
     try {
       const opts = getOptions();
       const zip = new window.JSZip();
@@ -322,9 +437,10 @@ window.addEventListener("DOMContentLoaded", () => {
       const zipBlob = await zip.generateAsync({ type: "blob" });
       downloadBlob(zipBlob, "svga-optimized.zip");
     } catch (err) {
-      alert(`Batch ZIP failed: ${err.message}`);
+      showToast(`Batch ZIP failed: ${err.message}`);
     } finally {
       btnZip.disabled = false;
+      btnZip.textContent = t("btnBatchZip");
     }
   };
 });
