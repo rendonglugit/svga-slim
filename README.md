@@ -10,20 +10,20 @@ A 100% client-side, zero-install web workbench to inspect, downsample, scale, an
 
 ## Key Features
 
-1. **FPS Downsampling (Lower CPU/GPU Load)**
-   Resamples frames (e.g., 60fps -> 24/30fps) while preserving total duration, endpoints, and sudden alpha visibility transitions, with automatic audio frame alignment.
-2. **Resolution Downscaling (Lower Runtime Memory)**
-   Converting PNG to WebP reduces *file size*, not *decoded RGBA memory* (`w × h × 4`). SVGA Slim scales oversized embedded images down and automatically compensates `SpriteEntity` transform matrices so visual size and alignment remain pixel-accurate.
-3. **Optional Lossy WebP Compression (Smaller File Size)**
-   Shrink `.svga` file size by 50%–80% with a configurable quality slider (with compatibility guidance for legacy players).
+1. **Max FPS Cap (Downsample Only)**
+   Resamples animations exceeding your FPS cap (e.g., 60fps -> 24/30fps) while preserving total duration, endpoints, and sudden alpha transitions, with automatic audio frame alignment. Animations already at or below the cap are left untouched.
+2. **Canvas-Ratio Scaling + Transform Compensation (Lower Runtime Memory)**
+   Scales embedded images down by scale ratio (`1.0x / 0.75x / 0.5x`) and caps textures relative to the SVGA `viewBox` canvas (`≤ 3.0x / 2.0x / 1.5x / 1.0x`, plus a built-in `2048px` hardware texture ceiling), automatically compensating `SpriteEntity` transform matrices so visual size and alignment remain pixel-accurate.
+3. **8-bit PNG Quantization (Default, 100% Cross-Platform Safe) & Optional WebP**
+   Uses `UPNG.js` (TinyPNG-style 8-bit palette PNG quantization) by default—shrinking file size while staying 100% compatible with Android, iOS, Safari, and Web players. Also provides an optional lossy WebP toggle (with `@jsquash/webp` WASM fallback for Safari).
 4. **Embedded Asset Top-RAM Ranking & Dynamic Key Protection**
-   Inspect embedded images sorted by decoded RAM usage, identify unreferenced orphan images (with an optional prune toggle), and mark specific `imageKey`s as **Protected** so runtime-replaced placeholders (`setImage`) are never resized or distorted.
-5. **Synchronized Side-by-Side Comparison**
+   Inspect embedded images sorted by decoded RAM usage, identify unreferenced orphan images (with an optional prune toggle), and mark specific `imageKey`s as **Protected** so runtime-replaced placeholders (`setImage`) are never resized or re-encoded.
+5. **Smart Triage Queue & Verified Positive Optimization**
+   Separates batch files into **Issues / Optimizable / All / Healthy** tabs. The **Optimizable** tab pre-evaluates real optimization outputs under your current settings so you only see and export files with verified improvements, alongside configurable audit thresholds (persisted in `localStorage`) and a one-click Markdown issue list.
+6. **Synchronized Side-by-Side Comparison**
    Inspect FPS, duration, estimated decoded RAM, and warnings. Scrub or step frame-by-frame (`-1f` / `+1f`), switch stage backgrounds (**Grid / Dark / Light**), and copy a **Markdown optimization report** in one click.
-6. **Recursive Folder Scanning & Batch ZIP Export**
-   Drop an entire folder (or use **Select Folder**) to recursively detect `.svga` files across subdirectories and export an optimized `.zip` preserving the original directory hierarchy.
-7. **Log & Remote URL Scanner**
-   Upload `.log` / `.txt` / `.json` / `.har` files or paste log text to extract and deduplicate server-delivered `.svga` URLs. Fetches CORS-enabled assets directly into the workbench, and exports a `download_svga.sh` (`curl`) script for CORS-blocked URLs.
+7. **Recursive Folder Scanning & Log/URL Scanner**
+   Drop an entire folder (or use **Select Folder**) to recursively detect `.svga` files and preserve directory hierarchy in `.zip` export; or upload/paste `.log` / `.txt` / `.json` / `.har` logs to extract server-delivered `.svga` URLs (with `download_svga.sh` export for CORS-blocked CDNs).
 
 ---
 
