@@ -335,6 +335,73 @@ function getOptions() {
   return { targetFps, scaleRatio, maxDim, useWebp, webpQuality, pruneOrphans, protectedKeys };
 }
 
+const PREFS_KEY = "svga_slim_prefs_v1";
+
+function savePrefs() {
+  try {
+    const prefs = {
+      fpsSelect: document.getElementById("fpsSelect").value,
+      fpsCustom: document.getElementById("fpsCustom").value,
+      scaleSelect: document.getElementById("scaleSelect").value,
+      maxDimInput: document.getElementById("maxDimInput").value,
+      webpCheck: document.getElementById("webpCheck").checked,
+      webpQuality: document.getElementById("webpQuality").value,
+      pruneOrphansCheck: document.getElementById("pruneOrphansCheck").checked,
+      thFps: document.getElementById("thFps").value,
+      thMem: document.getElementById("thMem").value,
+      thSize: document.getElementById("thSize").value,
+      thDim: document.getElementById("thDim").value,
+    };
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadPrefs() {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) return;
+    const prefs = JSON.parse(raw);
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el && val !== undefined) el.value = val;
+    };
+    setVal("fpsSelect", prefs.fpsSelect);
+    setVal("fpsCustom", prefs.fpsCustom);
+    setVal("scaleSelect", prefs.scaleSelect);
+    setVal("maxDimInput", prefs.maxDimInput);
+    setVal("webpQuality", prefs.webpQuality);
+    setVal("thFps", prefs.thFps);
+    setVal("thMem", prefs.thMem);
+    setVal("thSize", prefs.thSize);
+    setVal("thDim", prefs.thDim);
+    if (typeof prefs.webpCheck === "boolean") {
+      document.getElementById("webpCheck").checked = prefs.webpCheck;
+    }
+    if (typeof prefs.pruneOrphansCheck === "boolean") {
+      document.getElementById("pruneOrphansCheck").checked = prefs.pruneOrphansCheck;
+    }
+    document.getElementById("fpsCustom").classList.toggle("hidden", document.getElementById("fpsSelect").value !== "-1");
+    document.getElementById("webpQualityRow").classList.toggle("hidden", !document.getElementById("webpCheck").checked);
+    document.getElementById("webpQualityVal").textContent = `${document.getElementById("webpQuality").value}%`;
+  } catch {
+    // ignore invalid stored prefs
+  }
+}
+
+function syncOptionsToThresholds() {
+  const { targetFps, maxDim } = getOptions();
+  if (targetFps > 0) {
+    document.getElementById("thFps").value = String(targetFps);
+  }
+  if (maxDim > 0) {
+    document.getElementById("thDim").value = String(maxDim);
+  }
+  savePrefs();
+  regradeLoadedFiles();
+}
+
 function getThresholds() {
   const thFps = document.getElementById("thFps");
   const thMem = document.getElementById("thMem");
@@ -953,7 +1020,9 @@ function openLogModalWithText(initialText = "") {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  loadPrefs();
   applyI18n();
+  updateThresholdsPreview(getThresholds());
   updatePlayButton(false);
 
   const dropZone = document.getElementById("dropZone");
@@ -1051,12 +1120,19 @@ window.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("fpsSelect").onchange = (e) => {
     document.getElementById("fpsCustom").classList.toggle("hidden", e.target.value !== "-1");
+    syncOptionsToThresholds();
   };
+  document.getElementById("fpsCustom").oninput = syncOptionsToThresholds;
+  document.getElementById("maxDimInput").oninput = syncOptionsToThresholds;
+  document.getElementById("scaleSelect").onchange = savePrefs;
+  document.getElementById("pruneOrphansCheck").onchange = savePrefs;
   document.getElementById("webpCheck").onchange = (e) => {
     document.getElementById("webpQualityRow").classList.toggle("hidden", !e.target.checked);
+    savePrefs();
   };
   document.getElementById("webpQuality").oninput = (e) => {
     document.getElementById("webpQualityVal").textContent = `${e.target.value}%`;
+    savePrefs();
   };
 
   document.getElementById("bgSwitcher").onclick = (e) => {
@@ -1157,7 +1233,10 @@ window.addEventListener("DOMContentLoaded", () => {
   };
 
   for (const id of ["thFps", "thMem", "thSize", "thDim"]) {
-    document.getElementById(id).oninput = regradeLoadedFiles;
+    document.getElementById(id).oninput = () => {
+      savePrefs();
+      regradeLoadedFiles();
+    };
   }
 
   document.getElementById("btnCopyIssues").onclick = async () => {
