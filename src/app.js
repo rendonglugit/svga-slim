@@ -42,7 +42,7 @@ const I18N = {
     fpsKeep: "保持原帧率",
     fpsCustom: "自定义...",
     lblScale: "分辨率缩放（降低运行时内存）",
-    lblMaxDim: "单图最大边长 (px，0 为不限)",
+    lblMaxDim: "内嵌贴图最大边长 (px，0 为不限)",
     lblWebp: "启用 WebP 有损压缩",
     webpNote: "iOS 14 以下或部分老旧 SVGAPlayer 可能不支持内嵌 WebP；svga-next 可放心开启。",
     lblQuality: "质量",
@@ -90,13 +90,13 @@ const I18N = {
     lblThFps: "FPS 上限 (0=不限)",
     lblThMem: "内存上限 (MB)",
     lblThSize: "体积上限 (KB)",
-    lblThDim: "单图最大边长 (px)",
+    lblThDim: "内嵌贴图边长 (px)",
     emptyIssues: "所有文件均符合当前基线要求",
     err1x: "暂不支持 SVGA 1.x (ZIP+JSON) 格式，请使用 SVGA 2.0 文件。",
     warnFpsHigh: (v, l) => `帧率超标 (${v} > ${l}fps)`,
     warnMem: (v, l) => `内存超标 (${v} > ${l}MB)`,
     warnSize: (v, l) => `体积超标 (${v} > ${l}KB)`,
-    warnImg: (v, l) => `存在大图 (${v} > ${l}px)`,
+    warnImg: (v, l) => `内嵌贴图过大 (${v} > ${l}px)`,
     okHealth: "指标健康",
   },
   en: {
@@ -135,7 +135,7 @@ const I18N = {
     fpsKeep: "Keep Original",
     fpsCustom: "Custom...",
     lblScale: "Image Scale Ratio (Reduces RAM)",
-    lblMaxDim: "Max Image Dimension (px, 0 = unlimited)",
+    lblMaxDim: "Max Embedded Image Dim (px, 0 = off)",
     lblWebp: "Enable Lossy WebP Compression",
     webpNote: "Legacy SVGAPlayer on iOS < 14 may not decode WebP; modern players like svga-next work great.",
     lblQuality: "Quality",
@@ -183,13 +183,13 @@ const I18N = {
     lblThFps: "Max FPS (0=off)",
     lblThMem: "Max RAM (MB)",
     lblThSize: "Max Size (KB)",
-    lblThDim: "Max Image Dim (px)",
+    lblThDim: "Max Texture Dim (px)",
     emptyIssues: "All files meet the current thresholds",
     err1x: "SVGA 1.x (ZIP+JSON) is not supported yet. Please use SVGA 2.0.",
     warnFpsHigh: (v, l) => `High FPS (${v} > ${l}fps)`,
     warnMem: (v, l) => `High RAM (${v} > ${l}MB)`,
     warnSize: (v, l) => `Large Size (${v} > ${l}KB)`,
-    warnImg: (v, l) => `Oversized img (${v} > ${l}px)`,
+    warnImg: (v, l) => `Oversized texture (${v} > ${l}px)`,
     okHealth: "Healthy",
   },
 };
@@ -1250,7 +1250,13 @@ window.addEventListener("DOMContentLoaded", () => {
       `| --- | --- | --- | --- | --- | --- |`,
       ...issues.map((it) => {
         const r = it.report;
-        const reasons = r.warnings.map(formatWarningText).join("; ");
+        const reasons = r.warnings.map((w) => {
+          const base = formatWarningText(w);
+          if (w.code === "IMG_OVERSIZE" && r.width && r.height) {
+            return `${base} [vs ${r.width}×${r.height}]`;
+          }
+          return base;
+        }).join("; ");
         return `| \`${it.relativePath || it.name}\` | ${r.fps} | ${r.width}×${r.height} | ${r.estMemMb.toFixed(1)} MB | ${formatBytes(r.fileSize)} | ${reasons} |`;
       }),
     ];
